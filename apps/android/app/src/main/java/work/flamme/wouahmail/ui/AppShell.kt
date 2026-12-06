@@ -29,7 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import work.flamme.wouahmail.ui.components.clip
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -131,10 +131,13 @@ private val queryCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
 fun <T : Any> rememberCachedQuery(cacheKey: String, initial: T, vararg keys: Any?, load: suspend (MailService) -> T): State<T> {
     val mail = LocalMail.current
     val version by mail.version.collectAsState()
-    val state = remember(cacheKey) {
+    val state = remember {
         val cached = queryCache[cacheKey] as T?
         mutableStateOf(cached ?: if (SyncQueries.enabled) kotlinx.coroutines.runBlocking { runCatching { load(mail) }.getOrElse { initial } } else initial)
     }
+    // Another filter: show its cached result if any, otherwise keep the current
+    // rows until the new ones are loaded (an empty frame would reset the scroll).
+    remember(cacheKey) { (queryCache[cacheKey] as T?)?.let { state.value = it }; cacheKey }
     LaunchedEffect(version, cacheKey, *keys) {
         val fresh = withContext(Dispatchers.IO) { runCatching { load(mail) }.getOrNull() }
         if (fresh != null) { state.value = fresh; queryCache[cacheKey] = fresh }
@@ -194,8 +197,9 @@ data class MenuItem(val label: String, val destructive: Boolean = false, val ale
 
 /** Overflow (⋮) menu. */
 @Composable
-fun PopupMenu(expanded: MutableState<Boolean>, items: List<MenuItem>) {
+fun PopupMenu(expanded: MutableState<Boolean>, items: List<MenuItem>, header: (@Composable (close: () -> Unit) -> Unit)? = null) {
     DropdownMenu(expanded = expanded.value, onDismissRequest = { expanded.value = false }, offset = DpOffset((-8).dp, 0.dp), containerColor = colors.surface) {
+        header?.invoke { expanded.value = false }
         items.forEach { item ->
             Column(
                 Modifier.widthIn(min = 200.dp).clickable { expanded.value = false; item.onClick() }.padding(horizontal = Spacing.lg, vertical = Spacing.md),

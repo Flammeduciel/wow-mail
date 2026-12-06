@@ -141,6 +141,10 @@ class MainActivity : FragmentActivity() {
         intent ?: return
         intent.getStringExtra(EXTRA_THREAD_ID)?.let { threadId ->
             intent.removeExtra(EXTRA_THREAD_ID)
+            // Shown on another account: switch to the one that received the mail.
+            val owner = runCatching { mail.getThread(threadId)?.accountId }.getOrNull()
+            val active = mail.settings.value.activeAccountId
+            if (owner != null && active != null && active != owner) mail.setActiveAccount(owner)
             if (nav.current !is Route.Tabs) nav.replaceAll(Route.Tabs())
             nav.push(Route.Thread(threadId))
             return

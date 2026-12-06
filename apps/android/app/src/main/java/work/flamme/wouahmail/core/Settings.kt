@@ -32,6 +32,8 @@ data class AppSettings(
     val offlineStarredAttachments: Boolean = false,
     val realtimeMode: RealtimeMode = RealtimeMode.IDLE,
     val permissionsIntroDone: Boolean = false,
+    /** Account shown in the lists; null = every account together. */
+    val activeAccountId: String? = null,
 )
 
 private object Keys {
@@ -46,6 +48,7 @@ private object Keys {
     const val OFFLINE_STARRED = "attachments.offlineStarred"
     const val REALTIME = "notification.realtimeMode"
     const val INTRO = "app.permissionsIntroDone"
+    const val ACTIVE_ACCOUNT = "app.activeAccountId"
 }
 
 private fun bool(raw: String?, fallback: Boolean) = when (raw) { "true" -> true; "false" -> false; else -> fallback }
@@ -75,6 +78,7 @@ fun parseAppSettings(raw: Map<String, String>): AppSettings {
         offlineStarredAttachments = bool(raw[Keys.OFFLINE_STARRED], d.offlineStarredAttachments),
         realtimeMode = RealtimeMode.of(raw[Keys.REALTIME]),
         permissionsIntroDone = bool(raw[Keys.INTRO], d.permissionsIntroDone),
+        activeAccountId = raw[Keys.ACTIVE_ACCOUNT]?.takeIf { it.isNotEmpty() },
     )
 }
 
@@ -90,6 +94,7 @@ fun serializeAppSettings(s: AppSettings): Map<String, String> = mapOf(
     Keys.OFFLINE_STARRED to s.offlineStarredAttachments.toString(),
     Keys.REALTIME to s.realtimeMode.key,
     Keys.INTRO to s.permissionsIntroDone.toString(),
+    Keys.ACTIVE_ACCOUNT to (s.activeAccountId ?: ""),
 )
 
 /** Within the quiet-hours window (wraps past midnight; start == end disables). */

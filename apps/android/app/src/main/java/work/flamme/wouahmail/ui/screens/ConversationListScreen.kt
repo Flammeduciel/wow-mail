@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.MarkEmailUnread
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Refresh
@@ -65,7 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import work.flamme.wouahmail.ui.components.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -126,6 +128,7 @@ private data class ListData(
     val archivedCount: Int = 0,
     val selfAddresses: Set<String> = emptySet(),
     val hasAccounts: Boolean = true,
+    val accounts: List<work.flamme.wouahmail.core.Account> = emptyList(),
     val now: Long = System.currentTimeMillis(),
 )
 
@@ -148,8 +151,13 @@ fun WithDrawer(current: MailboxId?, open: Boolean, onOpenChange: (Boolean) -> Un
     LaunchedEffect(drawer) { snapshotFlow { drawer.isOpen }.collect { if (!it) onOpenChange(false) } }
     val data by rememberQuery(Pair(emptyMap<MailboxId, MailboxCount>(), null as String?), open) { m ->
         val accounts = m.listAccounts()
+        val active = accounts.firstOrNull { it.id == m.activeAccountId() }
         val first = accounts.firstOrNull()
-        m.countMailboxes() to first?.let { if (accounts.size > 1) "${it.emailAddress} · +${accounts.size - 1}" else it.emailAddress }
+        m.countMailboxes() to when {
+            active != null -> active.emailAddress
+            accounts.size > 1 -> "Tous les comptes · ${accounts.size}"
+            else -> first?.emailAddress
+        }
     }
     fun go(action: () -> Unit) { scope.launch { drawer.close(); onOpenChange(false); action() } }
     ModalNavigationDrawer(
@@ -198,20 +206,22 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
     val menuOpen = remember { mutableStateOf(false) }
     val sub = mailboxId != null
 
+    val active = settings.activeAccountId
     val base: ListOptions = when {
         mailboxId != null -> mailbox(mailboxId).query.toOptions()
         archived -> ListOptions(archivedOnly = true)
         else -> ListOptions(tab = tab, category = if (tab == ConversationTab.ACTUS) actus.category else null)
-    }
-    val data by rememberCachedQuery("list:$tab:$archived:$mailboxId:$actus:$filter:$limit", ListData(), base) { m ->
+    }.copy(accountId = active)
+    val data by rememberCachedQuery("list:$active:$tab:$archived:$mailboxId:$actus:$filter", ListData(), base, limit) { m ->
         val accounts = m.listAccounts()
         ListData(
             threads = m.listConversations(base.copy(filter = if (filter == ConversationFilter.ALL) base.filter else filter, limit = limit)),
             counts = m.conversationCounts(base),
-            byCategory = if (tab == ConversationTab.ACTUS) m.categoryCounts(ListOptions(tab = tab)) else emptyMap(),
-            archivedCount = if (tab == ConversationTab.DISCUSSIONS) m.conversationCounts(ListOptions(archivedOnly = true)).all else 0,
+            byCategory = if (tab == ConversationTab.ACTUS) m.categoryCounts(ListOptions(tab = tab, accountId = active)) else emptyMap(),
+            archivedCount = if (tab == ConversationTab.DISCUSSIONS) m.conversationCounts(ListOptions(archivedOnly = true, accountId = active)).all else 0,
             selfAddresses = accounts.map { it.emailAddress.lowercase() }.toSet(),
             hasAccounts = accounts.isNotEmpty(),
+            accounts = accounts,
             now = System.currentTimeMillis(),
         )
     }
@@ -298,7 +308,7 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                                 add(BarAction(Icons.Default.MoreVert, "Plus d’options", alert = permissions.missingVital) { menuOpen.value = true })
                             },
                         )
-                        Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp)) { PopupMenu(menuOpen, menuItems) }
+                        Box(Modifier.align(Alignment.TopEnd).padding(top = 48.dp)) { PopupMenu(menuOpen, menuItems) { close -> AccountSwitcher(data.accounts, active) { id -> close(); mail.setActiveAccount(id); limit = PAGE_SIZE; exhausted = false; scope.launch { listState.scrollToItem(0) } } } }
                     }
                 }
                 PullToRefreshBox(isRefreshing = refreshing && sync == null, onRefresh = { refresh() }, modifier = Modifier.weight(1f)) {
@@ -471,3 +481,41 @@ private fun ArrivedBanner(arrival: work.flamme.wouahmail.mail.Arrival) {
 }
 
 private const val ARRIVED_SHOWN_MS = 5000L
+
+/**
+ * Top of the ⋮ menu: one row per account (and « Tous les comptes » when there are
+ * several). Notifications keep coming for every account whichever is shown.
+ */
+@Composable
+private fun AccountSwitcher(accounts: List<work.flamme.wouahmail.core.Account>, active: String?, onPick: (String?) -> Unit) {
+    if (accounts.isEmpty()) return
+    val current = active?.takeIf { id -> accounts.any { it.id == id } }
+    Text("Comptes", Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.sm, bottom = Spacing.xs), style = Type.caption, color = colors.textSecondary)
+    if (accounts.size > 1) {
+        AccountRow("Tous les comptes", "${accounts.size} boîtes ensemble", null, selected = current == null) { onPick(null) }
+    }
+    accounts.forEach { a ->
+        val name = a.displayName.ifBlank { a.emailAddress.substringBefore('@') }
+        AccountRow(name, a.emailAddress, name, selected = current == a.id || (accounts.size == 1)) { onPick(a.id) }
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = Spacing.xs).height(1.dp).background(colors.border))
+}
+
+@Composable
+private fun AccountRow(title: String, subtitle: String, avatarName: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.widthIn(min = 260.dp).clickable(onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        if (avatarName != null) work.flamme.wouahmail.ui.components.Avatar(avatarName, 32.dp, badgeRing = colors.surface)
+        else Box(Modifier.size(32.dp).clip(CircleShape).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Inbox, null, tint = colors.onPrimaryContainer, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = Type.bodySemibold, color = colors.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(subtitle, style = Type.caption, color = colors.textSecondary, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        if (selected) Icon(Icons.Default.Check, "Compte affiché", tint = colors.primary, modifier = Modifier.size(20.dp))
+    }
+}
+

@@ -55,7 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import work.flamme.wouahmail.ui.components.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -170,7 +170,7 @@ fun ComposeScreen(route: Route.Compose) {
     val cc = ccList.joinToString(", ") { it.address }
     // Nothing typed, chosen or attached yet: it is not a draft.
     val hasContent = toList.isNotEmpty() || ccList.isNotEmpty() || subject.isNotBlank() || body.isNotBlank() || picked.isNotEmpty() || route.forwardOf != null
-    val account = data.accounts.firstOrNull()
+    val account = data.accounts.firstOrNull { it.id == mail.settings.value.activeAccountId } ?: data.accounts.firstOrNull()
     val resumable = if (!prefilled && !dismissedResume && draftId == null && !hasContent) data.drafts.firstOrNull() else null
 
     // Autosave a moment after the user stops typing; emptying every field removes the draft.

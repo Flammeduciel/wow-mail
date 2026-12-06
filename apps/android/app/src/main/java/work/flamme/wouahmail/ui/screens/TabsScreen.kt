@@ -38,7 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import work.flamme.wouahmail.ui.components.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -70,8 +70,9 @@ fun TabsScreen(initial: ConversationTab) {
     val holder = rememberSaveableStateHolder()
     // Unread conversation count per tab (Favoris has none).
     val badges by rememberQuery(emptyMap<ConversationTab, Int>()) { m ->
+        val account = m.activeAccountId()
         listOf(ConversationTab.DISCUSSIONS, ConversationTab.ACTUS, ConversationTab.GROUPES)
-            .associateWith { m.listConversations(ListOptions(tab = it, filter = ConversationFilter.UNREAD)).size }
+            .associateWith { m.conversationCounts(ListOptions(tab = it, accountId = account)).unread }
     }
     Column(Modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.weight(1f)) {

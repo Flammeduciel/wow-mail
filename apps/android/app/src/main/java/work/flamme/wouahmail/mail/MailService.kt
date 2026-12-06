@@ -186,6 +186,15 @@ class MailService(
     private fun provider(accountId: String): ImapProvider? = synchronized(providers) { providers[accountId] }
 
     fun listAccounts() = store.listAccounts()
+
+    /** The account the lists show, null for every account (also when it was removed). */
+    fun activeAccountId(): String? = _settings.value.activeAccountId?.takeIf { store.getAccount(it) != null }
+
+    fun setActiveAccount(accountId: String?) {
+        if (_settings.value.activeAccountId == accountId) return
+        updateSettings { it.copy(activeAccountId = accountId) }
+        changed()
+    }
     fun getAccount(id: String) = store.getAccount(id)
     fun hasAccounts() = store.listAccounts().isNotEmpty()
 
@@ -219,6 +228,7 @@ class MailService(
 
     /** Local data goes first, so the screen never waits on the network. */
     suspend fun signOutAccount(accountId: String) {
+        if (_settings.value.activeAccountId == accountId) updateSettings { it.copy(activeAccountId = null) }
         removing.add(accountId)
         val config = credentials.load(accountId)
         synchronized(providers) { providers.remove(accountId) }
@@ -452,12 +462,12 @@ class MailService(
 
     fun listMailbox(id: MailboxId, limit: Int = 200): List<ThreadSummary> {
         val q = mailbox(id).query
-        return listConversations(q.toOptions(limit))
+        return listConversations(q.toOptions(limit).copy(accountId = activeAccountId()))
     }
 
-    fun countMailboxes(): Map<MailboxId, MailboxCount> = MAILBOXES.associate { box ->
+    fun countMailboxes(accountId: String? = activeAccountId()): Map<MailboxId, MailboxCount> = MAILBOXES.associate { box ->
         val q = box.query
-        val c = store.countThreadSummaries(q.toOptions())
+        val c = store.countThreadSummaries(q.toOptions().copy(accountId = accountId))
         box.id to if (q.filter == work.flamme.wouahmail.core.ConversationFilter.SPAM) MailboxCount(c.spam, c.spam) else MailboxCount(c.all, c.unread)
     }
 
