@@ -50,6 +50,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -355,12 +357,18 @@ private fun RecipientField(
 ) {
     var query by remember { mutableStateOf("") }
     var focused by remember { mutableStateOf(false) }
+    // Each pick rebuilds the input: the keyboard's half-typed word (« clai ») is tied to
+    // the old connection and would come back into the emptied field, hiding the person
+    // just chosen from the list. A fresh input drops it; focus is given back at once.
+    var inputEpoch by remember { mutableIntStateOf(0) }
+    var rebuilding by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val suggestions = remember(contacts, query, recipients) { filterContacts(contacts, query, recipients.map { it.address }).take(50) }
     val add = { r: EmailAddress ->
         if (recipients.none { it.address.equals(r.address, ignoreCase = true) }) onChange(recipients + r)
         query = ""
+        if (focused) { rebuilding = true; inputEpoch++ }
     }
     val commitTyped = {
         val typed = query.trim()
@@ -368,6 +376,9 @@ private fun RecipientField(
         else if (typed.isNotEmpty()) suggestions.firstOrNull()?.let { add(EmailAddress(it.name, it.address)) }
     }
     LaunchedEffect(autoFocus) { if (autoFocus) runCatching { focus.requestFocus() } }
+    LaunchedEffect(inputEpoch) {
+        if (inputEpoch > 0) { runCatching { focus.requestFocus() }; rebuilding = false }
+    }
     val showTypedRow = EMAIL.matches(query.trim()) && suggestions.none { it.address.equals(query.trim(), ignoreCase = true) }
 
     Column {
@@ -386,7 +397,7 @@ private fun RecipientField(
                 }
                 Box(Modifier.widthIn(min = 120.dp).padding(vertical = 6.dp)) {
                     if (query.isEmpty() && recipients.isEmpty()) Text("Nom ou adresse email", style = Type.body, color = colors.textMuted)
-                    BasicTextField(
+                    key(inputEpoch) { BasicTextField(
                         query,
                         { text ->
                             // A typed address becomes a chip on separator; otherwise keep typing.
@@ -394,6 +405,8 @@ private fun RecipientField(
                             if (m != null && EMAIL.matches(m.groupValues[1].trim())) add(EmailAddress("", m.groupValues[1].trim())) else query = text
                         },
                         Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { state ->
+                            // The old input leaving during a rebuild is not the user leaving the field.
+                            if (rebuilding && !state.isFocused) return@onFocusChanged
                             if (state.isFocused != focused) {
                                 if (!state.isFocused) commitTyped()
                                 focused = state.isFocused
@@ -405,7 +418,7 @@ private fun RecipientField(
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                         keyboardActions = KeyboardActions(onNext = { commitTyped() }),
-                    )
+                    ) }
                 }
             }
         }

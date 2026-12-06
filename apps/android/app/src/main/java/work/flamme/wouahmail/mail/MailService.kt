@@ -707,6 +707,36 @@ class MailService(
     fun searchFiles(query: String) = query.trim().takeIf { it.isNotEmpty() }?.let { store.searchAttachmentsByName(it) } ?: emptyList()
     fun getCorrespondence(address: String): Correspondence = store.getCorrespondence(address)
 
+    /**
+     * People matching a search (name or address, accents ignored), each with the
+     * conversations shown under them in the lists. Only the account on display.
+     */
+    fun searchPeople(query: String, limit: Int = 30): List<PersonResult> {
+        val q = query.trim()
+        if (q.isEmpty()) return emptyList()
+        val active = activeAccountId()
+        val accounts = store.listAccounts()
+        val self = accounts.map { it.emailAddress }
+        val seen = HashSet<String>()
+        val candidates = store.listCorrespondents(self, limit = 5000, accountId = active).map {
+            seen += it.address.lowercase()
+            work.flamme.wouahmail.core.ContactSuggestion(displayName(it.address, it.name), it.address, it.count, it.lastAt)
+        }.toMutableList()
+        for ((address, c) in contacts.all()) {
+            if (address.lowercase() !in seen && '@' in address) candidates += work.flamme.wouahmail.core.ContactSuggestion(c.name, address, 0, null)
+        }
+        val ranked = work.flamme.wouahmail.core.PeopleSearch.rank(candidates, q, now()).take(limit)
+        if (ranked.isEmpty()) return emptyList()
+        // Same grouping as the lists: a conversation belongs to the person it is with.
+        val byContact = store.listThreadSummaries(ListOptions(accountId = active, includeArchived = true))
+            .map(::withContactName)
+            .groupBy { it.contact.address.lowercase() }
+        return ranked.map { p ->
+            val threads = byContact[p.address.lowercase()].orEmpty().sortedByDescending { it.lastMessage.receivedAt }
+            PersonResult(p.name, p.address, threads, threads.firstOrNull()?.lastMessage?.receivedAt ?: p.lastAt)
+        }
+    }
+
     /** Recipients: everyone mail was exchanged with, then phone contacts never written to. */
     fun listContacts(): List<ContactSuggestion> {
         val accounts = store.listAccounts()
@@ -903,3 +933,6 @@ fun work.flamme.wouahmail.core.MailboxQuery.toOptions(limit: Int = -1) = ListOpt
 
 /** `count` mails brought in by the run that ended at `at`. */
 data class Arrival(val count: Int, val at: Long)
+
+/** A person found by the search, with their conversations (newest first; none for a contact never written to). */
+data class PersonResult(val name: String, val address: String, val threads: List<ThreadSummary>, val lastAt: Long?)

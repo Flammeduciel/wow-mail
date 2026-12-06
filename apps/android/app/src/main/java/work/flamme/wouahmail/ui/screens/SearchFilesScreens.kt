@@ -54,6 +54,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import work.flamme.wouahmail.core.Attachment
 import work.flamme.wouahmail.core.AttachmentKind
@@ -69,6 +70,8 @@ import work.flamme.wouahmail.ui.components.AppBar
 import work.flamme.wouahmail.ui.components.AttachmentList
 import work.flamme.wouahmail.ui.components.AttachmentViewer
 import work.flamme.wouahmail.ui.components.Avatar
+import work.flamme.wouahmail.ui.components.SubjectsSheet
+import work.flamme.wouahmail.ui.theme.Radius
 import work.flamme.wouahmail.ui.components.ChipOption
 import work.flamme.wouahmail.ui.components.Divider
 import work.flamme.wouahmail.ui.components.EmptyState
@@ -110,27 +113,42 @@ private fun inScope(scope: Scope, a: Attachment): Boolean {
 private val SHORT_DATE = SimpleDateFormat("dd/MM/yyyy", Locale.FRENCH)
 
 @Composable
-fun SearchScreen() {
+fun SearchScreen(initialQuery: String = "") {
     val mail = LocalMail.current
     val settings by mail.settings.collectAsState()
     val previewMax = (settings.autoPreviewMaxMb * 1024 * 1024).toLong()
     val nav = LocalNav.current
+    val ui = work.flamme.wouahmail.ui.LocalUi.current
+    val coroutines = androidx.compose.runtime.rememberCoroutineScope()
     val actions = rememberAttachmentActions()
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    // Screenshot tests: results at the first frame.
+    val instant = work.flamme.wouahmail.ui.SyncQueries.enabled && initialQuery.isNotBlank()
     var scope by rememberSaveable { mutableStateOf(Scope.MESSAGES) }
-    var results by remember { mutableStateOf(emptyList<Message>()) }
+    var results by remember { mutableStateOf(if (instant) mail.search(initialQuery) else emptyList()) }
     var files by remember { mutableStateOf(emptyList<Pair<Attachment, Message>>()) }
-    var searched by remember { mutableStateOf(false) }
+    var people by remember { mutableStateOf(if (instant) mail.searchPeople(initialQuery) else emptyList()) }
+    var allPeople by rememberSaveable { mutableStateOf(false) }
+    var subjectsOf by remember { mutableStateOf<work.flamme.wouahmail.mail.PersonResult?>(null) }
+    var searched by remember { mutableStateOf(instant) }
     val focus = remember { FocusRequester() }
     val trimmed = query.trim()
     LaunchedEffect(trimmed) {
         if (trimmed.isEmpty()) return@LaunchedEffect
         delay(200)
         val (hits, fileHits) = withContext(Dispatchers.IO) { mail.search(trimmed) to mail.searchFiles(trimmed) }
-        results = hits; files = fileHits; searched = true
+        val found = withContext(Dispatchers.IO) { runCatching { mail.searchPeople(trimmed) }.getOrDefault(emptyList()) }
+        results = hits; files = fileHits; people = found; allPeople = false; searched = true
     }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     val visibleResults = if (trimmed.isEmpty()) emptyList() else results
+    val visiblePeople = if (trimmed.isEmpty()) emptyList() else people
+    val now = System.currentTimeMillis()
+    fun openPerson(p: work.flamme.wouahmail.mail.PersonResult) = when {
+        p.threads.size == 1 -> nav.push(Route.Thread(p.threads[0].id, p.name.ifEmpty { p.address }, p.address))
+        p.threads.size > 1 -> subjectsOf = p
+        else -> nav.push(Route.Compose(to = p.address))
+    }
     val visibleFiles = if (trimmed.isEmpty()) emptyList() else files.filter { inScope(scope, it.first) }
 
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding()) {
@@ -159,7 +177,7 @@ fun SearchScreen() {
         ) { scope = it }
         val empty: @Composable () -> Unit = {
             if (trimmed.isNotEmpty() && searched) EmptyState(Icons.Filled.Search, "Aucun résultat", modifier = Modifier.fillMaxSize())
-            else EmptyState(Icons.Filled.Search, "Rechercher dans vos messages", "Objet, expéditeur, contenu ou nom de fichier.", Modifier.fillMaxSize())
+            else EmptyState(Icons.Filled.Search, "Rechercher dans vos messages", "Personne, objet, contenu ou nom de fichier.", Modifier.fillMaxSize())
         }
         if (scope != Scope.MESSAGES) {
             if (visibleFiles.isEmpty()) empty() else LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -171,7 +189,23 @@ fun SearchScreen() {
                 }
             }
         } else {
-            if (visibleResults.isEmpty()) empty() else LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding()) {
+            if (visibleResults.isEmpty() && visiblePeople.isEmpty()) empty() else LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding()) {
+                // People first: the conversation with someone is often what is looked for.
+                if (visiblePeople.isNotEmpty()) {
+                    item(key = "people-title") { SectionTitle("Personnes") }
+                    val shown = if (allPeople) visiblePeople else visiblePeople.take(PEOPLE_SHOWN)
+                    itemsIndexed(shown, key = { _, p -> "person:" + p.address.lowercase() }) { _, p ->
+                        PersonRow(p, trimmed, now, mail.photoFor(p.address)) { openPerson(p) }
+                    }
+                    if (!allPeople && visiblePeople.size > PEOPLE_SHOWN) item(key = "people-more") {
+                        Text(
+                            "Voir tout (${visiblePeople.size})",
+                            Modifier.fillMaxWidth().clickable { allPeople = true }.padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                            style = Type.bodySemibold, color = colors.primary,
+                        )
+                    }
+                    if (visibleResults.isNotEmpty()) item(key = "messages-title") { SectionTitle("Messages") }
+                }
                 itemsIndexed(visibleResults, key = { _, it -> it.id }) { index, m ->
                     if (index > 0) Divider(inset = Spacing.lg + 40.dp + Spacing.md)
                     Row(
@@ -188,6 +222,24 @@ fun SearchScreen() {
                 }
             }
         }
+    }
+    subjectsOf?.let { p ->
+        SubjectsSheet(
+            p.name.ifEmpty { p.address }, p.threads, now,
+            onPick = { t -> subjectsOf = null; nav.push(Route.Thread(t.id, p.name.ifEmpty { p.address }, p.address)) },
+            onClose = { subjectsOf = null },
+            onDelete = { threads ->
+                ui.confirmDestructive("Supprimer ${threads.size} conversation${if (threads.size > 1) "s" else ""} ?", "Les emails seront placés dans la corbeille, d’où vous pourrez les restaurer.", "Supprimer") {
+                    coroutines.launch {
+                        threads.forEach { mail.deleteThread(it.id) }
+                        val removed = threads.map { it.id }.toSet()
+                        val left = p.threads.filter { it.id !in removed }
+                        people = people.map { if (it.address == p.address) it.copy(threads = left) else it }
+                        subjectsOf = if (left.size > 1) p.copy(threads = left) else null
+                    }
+                }
+            },
+        )
     }
 }
 
@@ -229,4 +281,38 @@ fun FilesScreen(threadId: String?) {
         }
     }
     viewed?.let { AttachmentViewer(visible, it, actions) { viewed = null } }
+}
+
+private const val PEOPLE_SHOWN = 5
+
+@Composable
+private fun SectionTitle(text: String) = Text(
+    text, Modifier.padding(start = Spacing.lg, end = Spacing.lg, top = Spacing.md, bottom = Spacing.xs),
+    style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.textSecondary,
+)
+
+/** A person found by name or address: their conversations, or « Écrire » for a contact never written to. */
+@Composable
+private fun PersonRow(p: work.flamme.wouahmail.mail.PersonResult, query: String, now: Long, photo: String?, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Avatar(p.name.ifEmpty { p.address }, 40.dp, photo)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            HighlightText(p.name.ifEmpty { p.address }, query, Type.bodySemibold, colors.text)
+            if (p.name.isNotEmpty()) HighlightText(p.address, query, Type.caption, colors.textSecondary)
+            val n = p.threads.size
+            if (n > 0) Text(
+                "$n conversation${if (n > 1) "s" else ""}" + (p.lastAt?.let { " · " + work.flamme.wouahmail.ui.components.formatThreadTime(it, now) } ?: ""),
+                style = Type.caption, color = colors.textMuted, maxLines = 1,
+            )
+        }
+        if (p.threads.isEmpty()) {
+            Text(
+                "Écrire", Modifier.clip(RoundedCornerShape(Radius.pill)).background(colors.primaryContainer).padding(horizontal = Spacing.md, vertical = 6.dp),
+                style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer,
+            )
+        }
+    }
 }

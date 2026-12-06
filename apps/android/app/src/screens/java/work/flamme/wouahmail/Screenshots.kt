@@ -47,6 +47,7 @@ import work.flamme.wouahmail.ui.Route
 import work.flamme.wouahmail.ui.SyncQueries
 import work.flamme.wouahmail.ui.UiState
 import work.flamme.wouahmail.ui.screens.ComposeScreen
+import work.flamme.wouahmail.ui.screens.SearchScreen
 import work.flamme.wouahmail.ui.screens.ImapLoginScreen
 import work.flamme.wouahmail.ui.screens.LoginScreen
 import work.flamme.wouahmail.ui.screens.SettingsScreen
@@ -138,6 +139,7 @@ class Screenshots {
     @Test fun conversation() = shot { ThreadScreen("t-claire", "Claire Martin", "claire.martin@exemple.fr") }
     @Test fun conversationDark() = shot(dark = true) { ThreadScreen("t-claire", "Claire Martin", "claire.martin@exemple.fr") }
     @Test fun compose() = shot { ComposeScreen(Route.Compose(to = "claire.martin@exemple.fr", subject = "Photos du week-end", body = "Coucou Claire,\n\nVoici les photos de Lyon !")) }
+    @Test fun searchPeople() = shot { SearchScreen("mar") }
     @Test fun settings() = shot { SettingsScreen() }
     @Test fun welcome() = shot { WelcomeScreen() }
     @Test fun login() = shot { LoginScreen() }

@@ -12,8 +12,8 @@ android {
         applicationId = "work.flamme.wouahmail"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "2.0.8"
+        versionCode = 10
+        versionName = "2.0.9"
     }
 
     buildTypes {
@@ -40,6 +40,11 @@ android {
     testOptions { unitTests.isReturnDefaultValues = true }
     // Screenshot tests live apart so that normal builds never need Paparazzi.
     if (project.hasProperty("screens")) sourceSets.getByName("test").java.srcDir("src/screens/java")
+    // Interaction tests (Robolectric + Compose UI test): `gradle -Puitests :app:testDebugUnitTest`.
+    if (project.hasProperty("uitests")) {
+        sourceSets.getByName("test").java.srcDir("src/uitest/java")
+        testOptions { unitTests.isIncludeAndroidResources = true }
+    }
 }
 
 if (project.hasProperty("screens")) apply(plugin = "app.cash.paparazzi")
@@ -70,6 +75,32 @@ dependencies {
     testImplementation("org.xerial:sqlite-jdbc:3.50.3.0")
     // Real IMAP server for the sync tests (JavaMail itself comes from android-mail).
     testImplementation("com.icegreen:greenmail:1.6.15") { exclude(group = "com.sun.mail"); exclude(group = "javax.activation") }
+    if (project.hasProperty("uitests")) {
+        testImplementation("org.robolectric:robolectric:4.14.1")
+        testImplementation(composeBom)
+        testImplementation("androidx.compose.ui:ui-test-junit4")
+        debugImplementation("androidx.compose.ui:ui-test-manifest")
+    }
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
+}
+
+// Robolectric's own downloader does not go through the proxy: Gradle fetches the
+// Android image and Robolectric runs offline from it.
+if (project.hasProperty("uitests")) {
+    val robolectricRuntime by configurations.creating
+    dependencies {
+        robolectricRuntime("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+        robolectricRuntime("org.robolectric:android-all-instrumented:15-robolectric-12650502-i7")
+    }
+    val robolectricDir = layout.buildDirectory.dir("robolectric-jars")
+    val copyRobolectric by tasks.registering(Copy::class) {
+        from(robolectricRuntime)
+        into(robolectricDir)
+    }
+    tasks.withType<Test>().configureEach {
+        dependsOn(copyRobolectric)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", robolectricDir.get().asFile.absolutePath)
+    }
 }

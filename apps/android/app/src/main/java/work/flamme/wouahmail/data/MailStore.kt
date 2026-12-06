@@ -240,7 +240,8 @@ class MailStore(val sql: Sql) {
     }
 
     /** Everyone mail was exchanged with, most recent first (JSON parsed in Kotlin: no JSON1 on old Android). */
-    fun listCorrespondents(selfAddresses: List<String>, limit: Int = 500): List<Correspondent> {
+    /** Everyone mail was exchanged with (senders, recipients, copies), latest first; one account or all. */
+    fun listCorrespondents(selfAddresses: List<String>, limit: Int = 500, accountId: String? = null): List<Correspondent> {
         val self = selfAddresses.map { it.lowercase() }.toSet()
         val byAddress = LinkedHashMap<String, Correspondent>()
         fun add(nameRaw: String, addressRaw: String, at: Long) {
@@ -257,7 +258,7 @@ class MailStore(val sql: Sql) {
             if (at > current.lastAt) current.lastAt = at
             if (current.name.isEmpty() && name.isNotEmpty() && name != address) byAddress[key] = current.copy(name = name)
         }
-        for (r in sql.query("SELECT sender_name, sender_address, to_json, cc_json, received_at FROM messages")) {
+        for (r in sql.query("SELECT sender_name, sender_address, to_json, cc_json, received_at FROM messages WHERE (? IS NULL OR account_id = ?)", accountId, accountId)) {
             val at = r.long("received_at")
             add(r.str("sender_name"), r.str("sender_address"), at)
             (AddressJson.decode(r.strOrNull("to_json")) + AddressJson.decode(r.strOrNull("cc_json"))).forEach { add(it.name, it.address, at) }

@@ -70,4 +70,19 @@ class MailStoreTest {
         assertEquals(0, store.listThreadSummaries(ListOptions(includeArchived = true)).size)
         assertEquals(0, store.listAccounts().size)
     }
+
+    @Test fun correspondentsOfOneAccountOnly() {
+        seed()
+        store.insertAccount(Account("b", "imap", "perso@y.fr", "Perso", createdAt = 1))
+        store.upsertFolder(Folder("inbox-b", "b", "INBOX", "Boîte", FolderRole.INBOX))
+        store.upsertThread(Thread("t3", "b", "s", 0, 0, false, false))
+        store.upsertMessage(message("m4", "t3", "hélène@y.fr", 4000).copy(accountId = "b", folderId = "inbox-b", senderName = "Hélène Dupré"))
+        val self = listOf("moi@x.fr", "perso@y.fr")
+        assertEquals(setOf("claire@x.fr", "promo@shop.fr"), store.listCorrespondents(self, accountId = "a").map { it.address }.toSet())
+        assertEquals(listOf("hélène@y.fr"), store.listCorrespondents(self, accountId = "b").map { it.address })
+        // Every account together, latest first, the user's own addresses left out.
+        assertEquals(listOf("hélène@y.fr", "promo@shop.fr", "claire@x.fr"), store.listCorrespondents(self).map { it.address })
+        val claire = store.listCorrespondents(self, accountId = "a").first { it.address == "claire@x.fr" }
+        assertEquals(1, claire.count)
+    }
 }
