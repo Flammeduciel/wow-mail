@@ -448,14 +448,18 @@ class MailService(
 
     suspend fun markThreadRead(threadId: String, isRead: Boolean) {
         val messages = store.listMessagesByThread(threadId)
+        var touched = false
         for (m in messages) {
             if (m.isRead == isRead) continue
+            touched = true
             store.setMessageRead(m.id, isRead)
             val uid = m.remoteUid
             if (uid != null) provider(m.accountId)?.let { p -> scope.launch { runCatching { p.setRead(uid, isRead) } } }
         }
-        store.recomputeThreadAggregates(threadId)
         if (isRead) notifier.dismissThread(threadId)
+        // Opening a read conversation changes nothing: no reload loop.
+        if (!touched) return
+        store.recomputeThreadAggregates(threadId)
         changed()
     }
 

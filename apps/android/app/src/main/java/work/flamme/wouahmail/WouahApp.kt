@@ -1,6 +1,9 @@
 package work.flamme.wouahmail
 
 import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import work.flamme.wouahmail.contacts.PhoneContacts
 import work.flamme.wouahmail.core.RealtimeMode
 import work.flamme.wouahmail.data.AndroidSql
@@ -14,6 +17,9 @@ import work.flamme.wouahmail.notify.Notifier
 class WouahApp : Application() {
     lateinit var mail: MailService
         private set
+
+    /** Work that must outlive a screen (a sent mail after its undo delay…). */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onCreate() {
         super.onCreate()
