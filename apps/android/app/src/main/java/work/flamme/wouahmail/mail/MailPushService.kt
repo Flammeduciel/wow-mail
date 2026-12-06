@@ -59,12 +59,19 @@ class MailPushService : Service() {
         super.onCreate()
         val notification = mail.notifier.serviceNotification("Wouah Mail reste à l’écoute de vos nouveaux emails")
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING else 0
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        // Android 12+ may refuse a foreground start from the background (restart
+        // after the process was killed…): give up quietly, the periodic job remains.
+        started = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
+            .onFailure { android.util.Log.w("WouahPush", "foreground start refused", it) }.isSuccess
+        if (!started) { stopSelf(); return }
         watchNetwork()
     }
 
+    private var started = false
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        reload()
+        if (!started) return START_NOT_STICKY
+        runCatching { reload() }.onFailure { android.util.Log.w("WouahPush", "reload failed", it) }
         return START_STICKY
     }
 

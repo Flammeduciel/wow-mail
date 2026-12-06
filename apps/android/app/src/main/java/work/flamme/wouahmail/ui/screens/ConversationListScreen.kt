@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.filled.Archive
@@ -103,6 +105,7 @@ import work.flamme.wouahmail.ui.components.SyncRing
 import work.flamme.wouahmail.ui.components.toggle
 import work.flamme.wouahmail.ui.rememberPermissions
 import work.flamme.wouahmail.ui.rememberQuery
+import work.flamme.wouahmail.ui.theme.Radius
 import work.flamme.wouahmail.ui.theme.Spacing
 import work.flamme.wouahmail.ui.theme.Type
 import work.flamme.wouahmail.ui.theme.colors
@@ -177,6 +180,7 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
     val scope = rememberCoroutineScope()
     val settings by mail.settings.collectAsState()
     val sync by mail.progress.collectAsState()
+    val syncError by mail.syncError.collectAsState()
     val permissions = rememberPermissions(settings.realtimeMode == RealtimeMode.IDLE)
     var drawerOpen by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(ConversationFilter.ALL) }
@@ -317,6 +321,22 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                                         Text("Archivées", Modifier.weight(1f), style = Type.bodySemibold, color = colors.text)
                                         Text(data.archivedCount.toString(), style = Type.caption, color = colors.primary)
                                     }
+                                }
+                            }
+                        }
+                        syncError?.let { error ->
+                            item(key = "sync-error") {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).clip(RoundedCornerShape(Radius.md))
+                                        .background(colors.dangerContainer).clickable { scope.launch { mail.syncAll() } }.padding(Spacing.md),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                                ) {
+                                    Icon(Icons.Outlined.Info, null, tint = colors.danger, modifier = Modifier.size(20.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Synchronisation impossible", style = Type.bodySemibold, color = colors.danger)
+                                        Text(error, style = Type.caption, color = colors.text)
+                                    }
+                                    Text("Réessayer", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.danger)
                                 }
                             }
                         }

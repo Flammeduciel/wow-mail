@@ -24,6 +24,7 @@ class WouahApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashLog.install(this)
         val notifier = Notifier(this).also { it.configure() }
         mail = MailService(this, MailStore(AndroidSql(this)), CredentialStore(this), notifier, PhoneContacts(this))
         mail.loadState()

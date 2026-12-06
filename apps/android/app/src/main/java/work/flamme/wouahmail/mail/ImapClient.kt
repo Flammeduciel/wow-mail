@@ -126,7 +126,7 @@ object ImapClient {
         put("mail.$protocol.connectiontimeout", "20000")
         put("mail.$protocol.timeout", "60000")
         put("mail.$protocol.writetimeout", "60000")
-        put("mail.$protocol.partialfetch", "false")
+        put("mail.$protocol.partialfetch", "true") // attachments stream by 1 MB chunks, never whole in memory
         put("mail.$protocol.fetchsize", "1048576")
         if (c.security == Security.SSL) put("mail.imaps.ssl.checkserveridentity", "true")
         if (c.security == Security.STARTTLS) {
@@ -228,11 +228,29 @@ object ImapClient {
         }
     }
 
-    /** Initial sync: every message received since `sinceMs` (day precision), newest `limit`. */
-    suspend fun fetchSince(imap: ServerConfig, folderName: String, sinceMs: Long, limit: Int): FetchResult = io {
+    /**
+     * UIDs to fetch, oldest first: initial sync (lastUid < 0) = the newest `limit`
+     * received since `sinceMs` (all of them when null); otherwise every UID above lastUid.
+     * Only UIDs travel here; the mails come by batches with [fetchByUids].
+     */
+    suspend fun listUids(imap: ServerConfig, folderName: String, lastUid: Long, limit: Int, sinceMs: Long?): Pair<Long, List<Long>> = io {
         withFolder(imap, folderName) { folder ->
-            val found = folder.search(ReceivedDateTerm(ComparisonTerm.GE, Date(sinceMs)))
-            FetchResult(folder.uidValidity, describe(folder, found.takeLast(limit).toTypedArray()))
+            val messages: Array<Message> = when {
+                lastUid >= 0 -> folder.getMessagesByUID(lastUid + 1, UIDFolder.LASTUID)
+                sinceMs != null -> folder.search(ReceivedDateTerm(ComparisonTerm.GE, Date(sinceMs)))
+                else -> folder.messageCount.let { n -> if (n == 0) emptyArray() else folder.getMessages(maxOf(1, n - limit + 1), n) }
+            }
+            if (messages.isNotEmpty()) folder.fetch(messages, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
+            val uids = messages.filterNotNull().map { folder.getUID(it) }.filter { it > lastUid }.sorted()
+            folder.uidValidity to (if (lastUid < 0) uids.takeLast(limit) else uids)
+        }
+    }
+
+    /** Full description (bodies, attachment list) of the given UIDs, in one folder session. */
+    suspend fun fetchByUids(imap: ServerConfig, folderName: String, uids: List<Long>): List<NativeMessage> = io {
+        if (uids.isEmpty()) return@io emptyList()
+        withFolder(imap, folderName) { folder ->
+            describe(folder, folder.getMessagesByUID(uids.toLongArray()).filterNotNull().toTypedArray())
         }
     }
 
@@ -456,26 +474,34 @@ object ImapClient {
 
     /** First text/plain and text/html bodies; every other part is an attachment. */
     private fun walk(part: Part, path: String, acc: BodyParts) {
-        val content = runCatching { part.content }.getOrNull()
-        if (content is Multipart) {
-            for (i in 0 until content.count) walk(content.getBodyPart(i), if (path.isEmpty()) "${i + 1}" else "$path.${i + 1}", acc)
-            return
+        // The structure comes from BODYSTRUCTURE: only multiparts and wanted text
+        // bodies are opened, so attachments are never downloaded during a sync.
+        if (runCatching { part.isMimeType("multipart/*") }.getOrDefault(false)) {
+            val content = runCatching { part.content }.getOrNull()
+            if (content is Multipart) {
+                for (i in 0 until content.count) walk(content.getBodyPart(i), if (path.isEmpty()) "${i + 1}" else "$path.${i + 1}", acc)
+                return
+            }
         }
         val disposition = runCatching { part.disposition }.getOrNull()
         val filename = runCatching { part.fileName }.getOrNull()?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
         val isAttachment = Part.ATTACHMENT.equals(disposition, true) || !filename.isNullOrEmpty()
-        if (!isAttachment && content is String) {
-            when {
-                part.isMimeType("text/plain") && acc.text == null -> acc.text = content
-                part.isMimeType("text/html") && acc.html == null -> acc.html = content
+        val wantedText = !isAttachment && (
+            (acc.text == null && runCatching { part.isMimeType("text/plain") }.getOrDefault(false)) ||
+                (acc.html == null && runCatching { part.isMimeType("text/html") }.getOrDefault(false))
+            )
+        val content: Any? = if (wantedText) runCatching { part.content }.getOrNull() else null
+        if (!isAttachment && runCatching { part.isMimeType("text/*") }.getOrDefault(false)) {
+            // A body (an extra alternative or an unreadable one is simply skipped).
+            if (content is String) {
+                if (part.isMimeType("text/plain") && acc.text == null) acc.text = content
+                else if (part.isMimeType("text/html") && acc.html == null) acc.html = content
             }
             return
         }
-        if (isAttachment || content !is String) {
-            val mime = runCatching { part.contentType.substringBefore(';').trim().lowercase() }.getOrDefault("application/octet-stream")
-            val size = runCatching { part.size }.getOrDefault(-1)
-            acc.attachments.add(NativeAttachment(filename ?: "Pièce jointe", mime, if (size > 0) (size * 3L / 4L) else 0L, path.ifEmpty { "1" }))
-        }
+        val mime = runCatching { part.contentType.substringBefore(';').trim().lowercase() }.getOrDefault("application/octet-stream")
+        val size = runCatching { part.size }.getOrDefault(-1)
+        acc.attachments.add(NativeAttachment(filename ?: "Pièce jointe", mime, if (size > 0) (size * 3L / 4L) else 0L, path.ifEmpty { "1" }))
     }
 
     private fun findPart(message: Message, path: String): Part? {

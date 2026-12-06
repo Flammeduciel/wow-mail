@@ -55,6 +55,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.1")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.biometric:biometric:1.1.0")
+    // biometric 1.1.0 pulls fragment 1.2.5, whose FragmentActivity rejects the
+    // request codes of the Activity Result API (crash on every permission request).
+    implementation("androidx.fragment:fragment-ktx:1.8.9")
     implementation("androidx.security:security-crypto:1.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.sun.mail:android-mail:1.6.7")
@@ -63,6 +66,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
     testImplementation("org.xerial:sqlite-jdbc:3.50.3.0")
+    // Real IMAP server for the sync tests (JavaMail itself comes from android-mail).
+    testImplementation("com.icegreen:greenmail:1.6.15") { exclude(group = "com.sun.mail"); exclude(group = "javax.activation") }
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 }

@@ -149,6 +149,10 @@ class MailService(
     /** Progress of the running sync, null when idle. */
     val progress: StateFlow<SyncProgress?> = _progress
 
+    private val _syncError = MutableStateFlow<String?>(null)
+    /** Why the last sync of an account failed (shown on the list), null once one succeeds. */
+    val syncError: StateFlow<String?> = _syncError
+
     /** When the app last came on screen; null while it is in the background. */
     @Volatile var foregroundSince: Long? = null
 
@@ -261,7 +265,6 @@ class MailService(
         accounts.forEachIndexed { index, account ->
             storedBefore += syncOne(account) { p ->
                 _progress.value = SyncProgress((index + p.ratio) / accounts.size, storedBefore + p.stored)
-                if (p.stored % 25 == 0) changed()
             }
         }
         afterSync()
@@ -276,17 +279,20 @@ class MailService(
 
     private suspend fun syncOne(account: Account, onProgress: (SyncProgress) -> Unit): Int {
         val provider = provider(account.id) ?: return 0
-        val engine = SyncEngine(store, provider, now, onProgress = onProgress, isCancelled = { account.id in removing })
+        // Each stored batch shows up at once in the list.
+        val engine = SyncEngine(store, provider, now, onProgress = onProgress, isCancelled = { account.id in removing }, onBatchStored = ::changed)
         return try {
             val result = engine.syncAccount(account)
             applyRemoteChanges(account, provider)
             if (account.id !in removing) notifyIncoming(account, result.added)
+            _syncError.value = null
             result.fetchedCount
         } catch (e: SyncCancelledException) {
             0
         } catch (e: Exception) {
             // One unreachable account must not block the others; the engine flagged it.
-            Log.w(TAG, "sync failed for ${account.emailAddress}: ${e.message}")
+            Log.w(TAG, "sync failed for ${account.emailAddress}", e)
+            _syncError.value = "${account.emailAddress} : ${e.message ?: e.javaClass.simpleName}"
             0
         }
     }

@@ -44,7 +44,8 @@ data class SyncProgress(val ratio: Float, val stored: Int)
 
 class SyncCancelledException : Exception("Synchronisation interrompue (compte supprimé)")
 
-private const val FETCH_WEIGHT = 0.8f
+/** Mails fetched per IMAP round: small enough for the list to fill in steadily. */
+const val BATCH_SIZE = 20
 
 /** Port of `apps/mail/src/sync/sync-engine.ts`, IMAP only. */
 class SyncEngine(
@@ -54,6 +55,8 @@ class SyncEngine(
     private val fetchLimit: Int = 50,
     private val onProgress: ((SyncProgress) -> Unit)? = null,
     private val isCancelled: () -> Boolean = { false },
+    /** Called after each stored batch, so the screens can show the mail already there. */
+    private val onBatchStored: (() -> Unit)? = null,
 ) {
     private var stored = 0
 
@@ -105,29 +108,47 @@ class SyncEngine(
         report?.invoke(0f)
         // -1: the first sync found nothing in the window; keep looking at the window.
         val initial = folder.lastSyncedUid == null || folder.lastSyncedUid < 0
-        val (uidValidity, messages) = provider.fetchMessages(
-            RemoteFolder(folder.remoteFolderId, folder.name, folder.role),
-            folder.lastSyncedUid, folder.lastUidValidity,
+        val remoteFolder = RemoteFolder(folder.remoteFolderId, folder.name, folder.role)
+        val (uidValidity, uids) = provider.listNewUids(
+            remoteFolder, folder.lastSyncedUid, folder.lastUidValidity,
             if (initial) INITIAL_LIMIT else fetchLimit,
-            if (initial) now() - INITIAL_WINDOW_MS else null,
+            now() - INITIAL_WINDOW_MS,
         )
-        report?.invoke(FETCH_WEIGHT)
+        throwIfCancelled()
         val reset = folder.lastUidValidity != null && folder.lastUidValidity != uidValidity
         if (reset) store.deleteMessagesInFolder(folder.id)
+        if (uids.isEmpty()) {
+            if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, if (reset) -1L else folder.lastSyncedUid ?: -1L)
+            report?.invoke(1f)
+            return SyncResult(emptyList(), 0, reset)
+        }
 
+        // The first sync shows the newest mail first; later ones go oldest first so
+        // that the cursor only moves past mail really stored.
+        val batches = (if (initial || reset) uids.reversed() else uids).chunked(BATCH_SIZE)
         val known = buildKnownThreadMap(account.id)
         val added = ArrayList<Message>()
         var maxUid = if (reset) -1L else folder.lastSyncedUid ?: -1L
-        messages.forEachIndexed { index, remote ->
-            val (message, isNew) = persistMessage(account, folder, remote, known)
-            // The very first sync brings a month of mail: nothing of it is « new ».
-            if (isNew && folder.lastSyncedUid != null) added += message
-            maxUid = maxOf(maxUid, remote.remoteUid)
-            stored++
-            report?.invoke(FETCH_WEIGHT + (1 - FETCH_WEIGHT) * ((index + 1f) / messages.size))
+        var done = 0
+        for (batch in batches) {
+            throwIfCancelled()
+            val remotes = provider.fetchByUids(remoteFolder, batch.sorted())
+            for (remote in remotes) {
+                val (message, isNew) = persistMessage(account, folder, remote, known)
+                // The very first sync brings a month of mail: nothing of it is « new ».
+                if (isNew && !initial && !reset) added += message
+                stored++
+            }
+            done += batch.size
+            if (!initial && !reset) {
+                maxUid = maxOf(maxUid, batch.max())
+                store.updateFolderSyncCursor(folder.id, uidValidity, maxUid)
+            }
+            report?.invoke(done.toFloat() / uids.size)
+            onBatchStored?.invoke()
         }
-        store.updateFolderSyncCursor(folder.id, uidValidity, maxUid)
-        return SyncResult(added, messages.size, reset)
+        if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, maxOf(maxUid, uids.max()))
+        return SyncResult(added, uids.size, reset)
     }
 
     /** One page of mail older than what is stored (infinite scroll); 0 = history exhausted. */

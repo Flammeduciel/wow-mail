@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.flamme.wouahmail.core.RealtimeMode
 import work.flamme.wouahmail.notify.EXTRA_THREAD_ID
+import work.flamme.wouahmail.ui.AlertButton
 import work.flamme.wouahmail.ui.AlertHost
 import work.flamme.wouahmail.ui.LocalMail
 import work.flamme.wouahmail.ui.LocalNav
@@ -108,6 +109,25 @@ class MainActivity : FragmentActivity() {
             }
         }
         if (locked.value) unlock()
+        offerCrashReport()
+    }
+
+    /** After a crash: say so, and let the user send the report (mail, messaging…). */
+    private fun offerCrashReport() {
+        val report = CrashLog.take(this) ?: return
+        ui.showAlert(
+            "Wouah Mail s’est fermé",
+            "L’application a rencontré une erreur la dernière fois. Vous pouvez envoyer le rapport pour aider à corriger le problème.",
+            listOf(
+                AlertButton("Fermer", cancel = true),
+                AlertButton("Partager le rapport") {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Rapport de plantage Wouah Mail")
+                        .putExtra(Intent.EXTRA_TEXT, report)
+                    runCatching { startActivity(Intent.createChooser(send, "Partager le rapport")) }
+                },
+            ),
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

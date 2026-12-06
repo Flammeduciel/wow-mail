@@ -136,16 +136,24 @@ class ImapProvider(
         return messages.associate { m -> m.uid to (gmail?.get(m.uid) ?: guessCategory(m)) }
     }
 
-    suspend fun fetchMessages(folder: RemoteFolder, lastSyncedUid: Long?, knownUidValidity: Long?, limit: Int, sinceMs: Long?): Pair<Long, List<RemoteMessage>> {
-        val initial = lastSyncedUid == null || lastSyncedUid < 0
-        var result = if (initial && sinceMs != null) ImapClient.fetchSince(imap, folder.remoteFolderId, sinceMs, limit)
-        else ImapClient.fetchMessages(imap, folder.remoteFolderId, lastSyncedUid ?: -1, limit)
-        // A changed UIDVALIDITY means the server renumbered the folder: start over.
-        if (knownUidValidity != null && knownUidValidity != result.uidValidity) {
-            result = ImapClient.fetchMessages(imap, folder.remoteFolderId, -1, limit)
+    /**
+     * UIDs of the mail to bring in, oldest first, with the folder's UIDVALIDITY.
+     * A changed UIDVALIDITY means the server renumbered the folder: start over.
+     */
+    suspend fun listNewUids(folder: RemoteFolder, lastSyncedUid: Long?, knownUidValidity: Long?, limit: Int, sinceMs: Long?): Pair<Long, List<Long>> {
+        val last = lastSyncedUid?.takeIf { it >= 0 } ?: -1L
+        val first = ImapClient.listUids(imap, folder.remoteFolderId, last, limit, if (last < 0) sinceMs else null)
+        if (last >= 0 && knownUidValidity != null && knownUidValidity != first.first) {
+            return ImapClient.listUids(imap, folder.remoteFolderId, -1, limit, sinceMs)
         }
-        val categories = categorize(folder.remoteFolderId, folder.role, result.messages)
-        return result.uidValidity to result.messages.map { nativeToRemote(it, folder.remoteFolderId, categories[it.uid]) }.sortedBy { it.remoteUid }
+        return first
+    }
+
+    /** One batch of mail, described and categorised, oldest first. */
+    suspend fun fetchByUids(folder: RemoteFolder, uids: List<Long>): List<RemoteMessage> {
+        val messages = ImapClient.fetchByUids(imap, folder.remoteFolderId, uids)
+        val categories = categorize(folder.remoteFolderId, folder.role, messages)
+        return messages.map { nativeToRemote(it, folder.remoteFolderId, categories[it.uid]) }.sortedBy { it.remoteUid }
     }
 
     suspend fun fetchOlder(folder: RemoteFolder, beforeUid: Long, limit: Int): List<RemoteMessage> {
