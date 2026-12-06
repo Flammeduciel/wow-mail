@@ -7,13 +7,13 @@ navigateur.
 
 | Fichier                 | Rôle                                               |
 | ----------------------- | -------------------------------------------------- |
-| `index.html`            | Page d'accueil                                     |
+| `index.html`            | Page d'accueil (thème sombre, `home.css`, `home.js`) |
 | `confidentialite.html`  | Politique de confidentialité (exigences Google)    |
 | `conditions.html`       | Conditions d'utilisation                           |
 | `privacy.html`          | Privacy Policy (anglais)                           |
 | `terms.html`            | Terms of Service (anglais)                         |
-| `styles.css`            | Styles communs                                     |
-| `assets/`               | Icône de l'app (favicon, apple-touch-icon, 512 px) |
+| `styles.css`            | Styles des pages légales                           |
+| `assets/`               | Icône, logos des messageries, carte du monde, polices (Bricolage Grotesque et Inter, licence OFL) |
 
 Aperçu local : ouvrir `index.html` dans un navigateur, ou `npx serve apps/landing`.
 
