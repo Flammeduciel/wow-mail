@@ -335,6 +335,12 @@ class MailStore(val sql: Sql) {
         ).map { SentPlaceholder(it.str("id"), it.str("thread_id"), it.strOrNull("message_id_header"), it.str("sender_address"), it.str("subject"), it.str("body_text"), it.long("received_at")) }
     }
 
+    /** Server copies of mail sent from an address since a date (sent-echo cleanup). */
+    fun listSyncedFrom(accountId: String, address: String, since: Long): List<Message> = sql.query(
+        "SELECT * FROM messages WHERE account_id = ? AND remote_uid IS NOT NULL AND lower(sender_address) = ? AND received_at >= ?",
+        accountId, address.lowercase(), since,
+    ).map(::mapMessage)
+
     // ------------------------------------------------------------------- threads
 
     private fun mapThread(r: Row) = Thread(
