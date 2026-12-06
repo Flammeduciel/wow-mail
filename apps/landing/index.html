@@ -23,6 +23,12 @@
     <symbol id="i-dl" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
     <symbol id="i-clip" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M16 7v9.5a4 4 0 0 1-8 0V6a2.5 2.5 0 0 1 5 0v10a1 1 0 0 1-2 0V7"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 5.5h16v11H9l-5 4z"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M8 9.5h8M8 12.5h5"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M10 6 4 12l6 6M4.5 12H14a6 6 0 0 1 6 6"/></symbol>
+    <symbol id="i-news" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2"/><path stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.5 9h6M7.5 12.5h6M7.5 16h4"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.2A5.5 5.5 0 0 1 20.5 19"/></g></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.6"/><path d="M4 4l16 16"/></g></symbol>
+    <symbol id="i-face" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><path d="M9 9.8h.01M15 9.8h.01" stroke-width="2.6"/></g></symbol>
   </svg>
 
   <header class="nav">
@@ -84,157 +90,75 @@
       </div>
     </section>
 
-    <!-- CARTES -->
-    <section class="cards-sec">
-      <div class="wrap">
-        <span class="dots-side" aria-hidden="true"><i></i><i class="on"></i><i></i></span>
+    <!-- ÉCRANS -->
+    <section class="showcase">
+      <div class="wrap show-head">
         <h2 class="big">Une app,<br />toutes vos boîtes.</h2>
-        <p class="sub">Gmail, Yahoo, iCloud, Orange, Free, ou n’importe quelle adresse IMAP&nbsp;: tous vos comptes dans la même liste, et un appui pour passer de l’un à l’autre.</p>
+        <p class="sub">Gmail, Yahoo, iCloud, Orange, Free, ou n’importe quelle adresse IMAP&nbsp;: tous vos comptes dans la même liste, clair ou sombre, comme vous préférez.</p>
       </div>
-      <div class="cards" aria-hidden="true">
-        <!-- Liste (sombre) -->
-        <div class="card c-left">
-          <div class="scr dark">
-            <div class="bar"><b>Wouah Mail</b><span class="ic3"></span></div>
-            <div class="srch">Rechercher</div>
-            <div class="chips"><span class="on">Toutes <b>24</b></span><span>Non lus <b>3</b></span><span>Fichiers</span></div>
-            <div class="li un"><i class="av t1">CF</i><div><p><b>Claire Fontaine</b><time>09:02</time></p><p><span>Réunion d’équipe · Parfait…</span><em>2</em></p></div></div>
-            <div class="li"><i class="av t2">MD</i><div><p><b>Marc Dupuis</b><time>Hier</time></p><p><span>Devis cuisine · Voici la…</span></p></div></div>
-            <div class="li un"><i class="av t3">SN</i><div><p><b>Sophie N’Gouabi</b><time>Hier</time></p><p><span>Photos du week-end</span><em>1</em></p></div></div>
-            <div class="li"><i class="av t6">AH</i><div><p><b>Agence Horizon</b><time>lun.</time></p><p><span>✓✓ Relevé d’octobre</span></p></div></div>
-          </div>
-        </div>
-        <!-- Conversation (claire, au centre) -->
-        <div class="card c-mid">
-          <div class="scr light">
-            <div class="bar chat"><i class="av t1">CF</i><div><b>Claire Fontaine</b><small>Réunion d’équipe</small></div><span class="ic3"></span></div>
-            <div class="thread">
-              <span class="day">Aujourd’hui</span>
-              <div class="b in">Voici l’ordre du jour de vendredi. Tu confirmes&nbsp;?
-                <div class="file"><i>PDF</i><div><b>ordre-du-jour.pdf</b><small>13 Ko</small></div></div><time>08:30</time></div>
-              <div class="b out"><span class="q"><b>Claire Fontaine</b>Voici l’ordre du jour…</span>Je serai là à 10&nbsp;h&nbsp;!<time>08:55 ✓✓</time></div>
-              <div class="b in">Parfait, je réserve la salle.<time>09:02</time></div>
-            </div>
-            <div class="comp"><span>Message</span><i></i></div>
-          </div>
-        </div>
-        <!-- Comptes (sombre) -->
-        <div class="card c-right">
-          <div class="scr dark">
-            <div class="bar"><b>Comptes</b></div>
-            <div class="acc on"><img src="assets/icon-512.png" alt="" /><div><b>Tous les comptes</b><small>36 non lus</small></div><svg><use href="#i-check"/></svg></div>
-            <div class="acc"><i class="av t5">G</i><div><b>Gmail</b><small>paul@gmail.com</small></div></div>
-            <div class="acc"><i class="av t3">O</i><div><b>Orange</b><small>paul@orange.fr</small></div></div>
-            <div class="acc"><i class="av t2">Y</i><div><b>Yahoo</b><small>paul@yahoo.fr</small></div></div>
-            <div class="acc add">+ Ajouter un compte</div>
-          </div>
-        </div>
-        <div class="card c-far">
-          <div class="scr dark"><div class="bar"><b>Fichiers</b></div><div class="grid6"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+      <div class="reel" aria-label="Écrans de l’application">
+        <div class="reel-track">
+          <figure class="shot"><div class="frame"><img src="assets/screens/discussions.webp" alt="Liste des discussions" width="450" height="1000" loading="lazy" /></div><figcaption>Un fil par personne</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/conversation.webp" alt="Conversation en bulles" width="450" height="1000" loading="lazy" /></div><figcaption>Conversation en bulles</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/discussionsDark.webp" alt="Discussions en thème sombre" width="450" height="1000" loading="lazy" /></div><figcaption>Thème sombre</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/actus.webp" alt="Onglet Actus" width="450" height="1000" loading="lazy" /></div><figcaption>Newsletters rangées dans Actus</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/gmailGuide.webp" alt="Connexion Gmail guidée" width="450" height="1000" loading="lazy" /></div><figcaption>Gmail en 4 étapes guidées</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/conversationDark.webp" alt="Conversation en thème sombre" width="450" height="1000" loading="lazy" /></div><figcaption>Pièces jointes dans le fil</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/searchPeople.webp" alt="Recherche de personnes" width="450" height="1000" loading="lazy" /></div><figcaption>Recherche de personnes</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/login.webp" alt="Choix de la messagerie" width="450" height="1000" loading="lazy" /></div><figcaption>Toutes les messageries</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/compose.webp" alt="Écrire un mail" width="450" height="1000" loading="lazy" /></div><figcaption>Écrire comme un message</figcaption></figure>
+          <figure class="shot"><div class="frame"><img src="assets/screens/settings.webp" alt="Réglages" width="450" height="1000" loading="lazy" /></div><figcaption>Réglages clairs</figcaption></figure>
         </div>
       </div>
     </section>
 
-    <!-- FILS -->
-    <section class="fils" id="fils">
-      <div class="wrap">
-        <div class="fils-head">
-          <h2 class="big">Un fil<br />par personne</h2>
-          <p>Wouah Mail réunit tous vos échanges avec chaque contact en bulles, citations comprises, comme dans une messagerie. Plusieurs sujets avec la même personne&nbsp;? Choisissez-le d’un geste.</p>
+    <!-- UN FIL PAR PERSONNE -->
+    <section class="fil" id="fils">
+      <div class="wrap fil-grid">
+        <div class="fil-text">
+          <span class="kicker">Un fil par personne</span>
+          <h2 class="big">Fini les<br /><span class="nowrap">«&nbsp;Re:&nbsp;Re:&nbsp;Fwd:&nbsp;»</span></h2>
+          <p class="sub">Dans une boîte mail classique, un échange avec quelqu’un est éparpillé entre dix lignes, noyé entre les newsletters. Wouah Mail le remet en une seule conversation, comme dans votre messagerie.</p>
+          <ul class="gains">
+            <li><span class="g-ico"><svg><use href="#i-chat"/></svg></span><div><b>Toute la conversation au même endroit</b><p>Tous vos mails avec Claire Martin, envoyés et reçus, dans l’ordre, en bulles. Plus besoin de chercher le dernier message.</p></div></li>
+            <li><span class="g-ico"><svg><use href="#i-reply"/></svg></span><div><b>Les réponses citées, enfin lisibles</b><p>Le message auquel on répond s’affiche au-dessus, comme sur WhatsApp. Les longs historiques cités disparaissent.</p></div></li>
+            <li><span class="g-ico"><svg><use href="#i-clip"/></svg></span><div><b>Les fichiers sous la main</b><p>Photos, PDF et vidéos s’ouvrent dans le fil, et tous les fichiers échangés avec une personne sont réunis en un appui.</p></div></li>
+          </ul>
         </div>
 
-        <div class="rows">
-          <div class="row">
-            <span class="num">01</span><i class="av sq t1">CF</i>
-            <div class="col"><small>Contact</small><b>Claire Fontaine</b></div>
-            <div class="col"><small>Dernier sujet</small><b>Réunion d’équipe</b></div>
-            <div class="col hide-sm"><small>Fichiers</small><b><svg class="ico"><use href="#i-clip"/></svg>2 PDF</b></div>
-            <button class="toggle" aria-expanded="false"><svg><use href="#i-down"/></svg><span>Voir</span></button>
-            <div class="more">
-              <div class="stats"><small>Échanges</small>
-                <p><i style="--w:86%"></i><span>42 mails</span></p>
-                <p class="g"><i style="--w:40%"></i><span>6 fichiers</span></p></div>
-              <div class="last"><small>Dernier message</small><p>«&nbsp;Parfait, je réserve la salle. Merci&nbsp;!&nbsp;» La notification a sonné à 09:02, une seconde après l’envoi.</p></div>
-            </div>
+        <div class="compare" aria-hidden="true">
+          <div class="inbox">
+            <span class="label">Votre boîte mail aujourd’hui</span>
+            <div class="mrow hit"><b>Claire Martin</b><span>Re: Re: Week-end à Lyon</span></div>
+            <div class="mrow"><b>Hebdo Cuisine</b><span>5 recettes de saison à tester</span></div>
+            <div class="mrow hit"><b>Claire Martin</b><span>Fwd: Confirmation hôtel</span></div>
+            <div class="mrow"><b>Banque Exemple</b><span>Votre relevé est disponible</span></div>
+            <div class="mrow hit"><b>Moi</b><span>Re: Fwd: Confirmation hôtel</span></div>
+            <div class="mrow"><b>Réseau Pro</b><span>Vous avez 3 nouvelles invitations</span></div>
+            <div class="mrow hit"><b>Claire Martin</b><span>Re: Re: Re: Week-end à Lyon</span></div>
+            <div class="mrow"><b>Promo Express</b><span>-50 % ce week-end seulement</span></div>
           </div>
-          <div class="row">
-            <span class="num">02</span><i class="av sq t2">MD</i>
-            <div class="col"><small>Contact</small><b>Marc Dupuis</b></div>
-            <div class="col"><small>Dernier sujet</small><b>Devis cuisine <em class="tag">3 sujets</em></b></div>
-            <div class="col hide-sm"><small>Fichiers</small><b><svg class="ico"><use href="#i-clip"/></svg>1 devis</b></div>
-            <button class="toggle" aria-expanded="false"><svg><use href="#i-down"/></svg><span>Voir</span></button>
-            <div class="more">
-              <div class="stats"><small>Échanges</small>
-                <p><i style="--w:55%"></i><span>18 mails</span></p>
-                <p class="g"><i style="--w:20%"></i><span>3 fichiers</span></p></div>
-              <div class="last"><small>Sujets</small><p>Devis cuisine, Rendez-vous du chantier, Facture d’acompte&nbsp;: trois sujets rangés sous le même contact, un appui pour passer de l’un à l’autre.</p></div>
-            </div>
-          </div>
-          <div class="row open">
-            <span class="num">03</span><i class="av sq hl">SN</i>
-            <div class="col"><small>Contact</small><b>Sophie N’Gouabi</b></div>
-            <div class="col"><small>Dernier sujet</small><b>Photos du week-end</b></div>
-            <div class="col hide-sm"><small>Fichiers</small><b><svg class="ico"><use href="#i-clip"/></svg>12 photos</b></div>
-            <button class="toggle" aria-expanded="true"><svg><use href="#i-down"/></svg><span>Fermer</span></button>
-            <div class="more">
-              <div class="stats"><small>Échanges</small>
-                <p><i style="--w:92%"></i><span>64 mails</span></p>
-                <p class="g"><i style="--w:98%"></i><span>51 fichiers</span></p></div>
-              <div class="last"><small>Galerie</small><p>Toutes les photos, vidéos et PDF échangés avec Sophie réunis dans une galerie, sans fouiller les anciens mails. Aperçu direct dans la conversation.</p></div>
-            </div>
-          </div>
-          <div class="row">
-            <span class="num">04</span><i class="av sq t5">LF</i>
-            <div class="col"><small>Contact</small><b>Le Fil Vert</b></div>
-            <div class="col"><small>Rangé dans</small><b>Actus</b></div>
-            <div class="col hide-sm"><small>Action</small><b>Désabonné</b></div>
-            <button class="toggle" aria-expanded="false"><svg><use href="#i-down"/></svg><span>Voir</span></button>
-            <div class="more">
-              <div class="stats"><small>Ce mois-ci</small>
-                <p><i style="--w:70%"></i><span>31 lettres</span></p>
-                <p class="g"><i style="--w:8%"></i><span>2 lues</span></p></div>
-              <div class="last"><small>Actus</small><p>Newsletters et promotions rangées à part dans l’onglet Actus. Une lettre de trop&nbsp;? Un appui sur «&nbsp;Se désabonner&nbsp;» et c’est fini.</p></div>
-            </div>
-          </div>
-          <div class="row">
-            <span class="num">05</span><i class="av sq t4">SG</i>
-            <div class="col"><small>Contact</small><b>Service Gagnant</b></div>
-            <div class="col"><small>Rangé dans</small><b>Spam</b></div>
-            <div class="col hide-sm"><small>Protection</small><b>Images bloquées</b></div>
-            <button class="toggle" aria-expanded="false"><svg><use href="#i-down"/></svg><span>Voir</span></button>
-            <div class="more">
-              <div class="stats"><small>Bloqués</small>
-                <p><i style="--w:100%"></i><span>3 pixels espions</span></p>
-                <p class="g"><i style="--w:66%"></i><span>2 liens trompeurs</span></p></div>
-              <div class="last"><small>Protection</small><p>Les images distantes restent masquées jusqu’à votre accord, et les liens dont le texte ne correspond pas à l’adresse réelle sont signalés avant ouverture.</p></div>
-            </div>
-          </div>
+          <div class="arrow"><svg><use href="#i-arrow"/></svg></div>
+          <figure class="shot big-shot">
+            <div class="frame"><img src="assets/screens/conversation.webp" alt="" width="450" height="1000" loading="lazy" /></div>
+            <figcaption>Avec Wouah Mail</figcaption>
+          </figure>
+          <div class="chip-float c1">4 mails, 1 conversation</div>
         </div>
       </div>
-    </section>
 
-    <!-- CARTE -->
-    <section class="mapsec">
-      <div class="wrap">
-        <div class="map">
-          <img class="map-img" src="assets/world-dots.svg" alt="" aria-hidden="true" />
-          <span class="pin" style="left:54.7%;top:63.1%"></span>
-          <span class="pin" style="left:50.7%;top:27.2%"></span>
-          <span class="pin" style="left:28.4%;top:29.7%"></span>
-          <span class="pin" style="left:45%;top:52%"></span>
-          <span class="pin" style="left:48.6%;top:56.9%"></span>
-          <span class="pin" style="left:53.2%;top:58.2%"></span>
-          <div class="notif" style="left:57%;top:66%" aria-hidden="true">
-            <img src="assets/icon-512.png" alt="" />
-            <div><b>Claire Fontaine</b><small>Parfait, je réserve la salle.</small></div>
-            <time>maintenant</time>
+      <div class="wrap bento">
+        <article class="tile-b wide">
+          <div><b>Le mail sonne dès qu’il arrive</b><p>Une connexion directe avec votre messagerie&nbsp;: pas d’attente, pas de relève toutes les 15 minutes. Touchez la notification, vous êtes dans la conversation.</p></div>
+          <div class="notif-demo">
+            <div class="nd"><img src="assets/icon-512.png" alt="" /><div><b>Claire Martin</b><small>C’est réservé, je t’envoie la confirmation</small></div><time>maintenant</time></div>
+            <div class="nd ghost2"><img src="assets/icon-512.png" alt="" /><div><b>Marc Dupuis</b><small>Voici la nouvelle version du devis</small></div><time>2 min</time></div>
           </div>
-        </div>
-        <div class="stats-row">
-          <div><b>0</b><span>serveur Wouah Mail entre vous et vos mails</span></div>
-          <div><b>12+</b><span>messageries prêtes à l’emploi, et toute adresse IMAP</span></div>
-          <div><b>1000</b><span>derniers mails gardés sur le téléphone, lisibles hors ligne</span></div>
-        </div>
+        </article>
+        <article class="tile-b"><span class="g-ico"><svg><use href="#i-news"/></svg></span><b>Les newsletters à part</b><p>Promotions et lettres rangées dans Actus. Un appui pour se désabonner.</p></article>
+        <article class="tile-b"><span class="g-ico"><svg><use href="#i-users"/></svg></span><b>Tous vos comptes</b><p>Passez d’une adresse à l’autre depuis le menu, ou voyez-les toutes ensemble.</p></article>
+        <article class="tile-b"><span class="g-ico"><svg><use href="#i-eye"/></svg></span><b>Pixels espions bloqués</b><p>Les images de suivi restent masquées, les liens trompeurs sont signalés.</p></article>
+        <article class="tile-b"><span class="g-ico"><svg><use href="#i-face"/></svg></span><b>Des visages et des logos</b><p>Photos de vos contacts et logos officiels des marques, sans accès à votre compte Google.</p></article>
       </div>
     </section>
 
@@ -289,12 +213,10 @@
       <p class="sub center">Le plus simple pour lire vos mails, c’est d’en faire des discussions.</p>
       <div class="cta-row">
       <div class="marquee" aria-hidden="true">
-        <div class="track">
-          <span>Únete a nosotros</span><span>Junte-se a nós</span><span>Jiunge nasi</span><span>Join us</span><span>Mach mit</span><span>انضم إلينا</span><span>Unisciti a noi</span>
-          <span>Únete a nosotros</span><span>Junte-se a nós</span><span>Jiunge nasi</span><span>Join us</span><span>Mach mit</span><span>انضم إلينا</span><span>Unisciti a noi</span>
+          <div class="track"><span>Únete a nosotros</span><span>Junte-se a nós</span><span>Jiunge nasi</span><span>Join us</span><span>Mach mit</span><span>انضم إلينا</span><span>Unisciti a noi</span><span>Únete a nosotros</span><span>Junte-se a nós</span><span>Jiunge nasi</span><span>Join us</span><span>Mach mit</span><span>انضم إلينا</span><span>Unisciti a noi</span></div>
+          <div class="track rev"><span>Rejoignez-nous</span><span>Doe mee</span><span>Bize katılın</span><span>Dołącz do nas</span><span>Join us</span><span>Únete</span><span>Junte-se a nós</span><span>Rejoignez-nous</span><span>Doe mee</span><span>Bize katılın</span><span>Dołącz do nas</span><span>Join us</span><span>Únete</span><span>Junte-se a nós</span></div>
         </div>
-      </div>
-      <a class="pill pill-primary pill-xl" href="https://github.com/Flammeduciel/wow-mail/releases/latest">Rejoignez-nous</a>
+        <a class="pill pill-primary pill-xl" href="https://github.com/Flammeduciel/wow-mail/releases/latest">Rejoignez-nous</a>
       </div>
     </section>
   </main>

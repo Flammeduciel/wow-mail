@@ -13,7 +13,7 @@ navigateur.
 | `privacy.html`          | Privacy Policy (anglais)                           |
 | `terms.html`            | Terms of Service (anglais)                         |
 | `styles.css`            | Styles des pages légales                           |
-| `assets/`               | Icône, logos des messageries, carte du monde, polices (Bricolage Grotesque et Inter, licence OFL) |
+| `assets/`               | Icône, logos des messageries, captures de l'app (`screens/`), polices (Bricolage Grotesque et Inter, licence OFL) |
 
 Aperçu local : ouvrir `index.html` dans un navigateur, ou `npx serve apps/landing`.
 
