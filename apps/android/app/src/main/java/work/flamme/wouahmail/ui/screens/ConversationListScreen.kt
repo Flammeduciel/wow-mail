@@ -328,7 +328,7 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                             item(key = "sync-error") {
                                 Row(
                                     Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).clip(RoundedCornerShape(Radius.md))
-                                        .background(colors.dangerContainer).clickable { scope.launch { mail.syncAll() } }.padding(Spacing.md),
+                                        .background(colors.dangerContainer).padding(Spacing.md),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md),
                                 ) {
                                     Icon(Icons.Outlined.Info, null, tint = colors.danger, modifier = Modifier.size(20.dp))
@@ -336,7 +336,16 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                                         Text("Synchronisation impossible", style = Type.bodySemibold, color = colors.danger)
                                         Text(error, style = Type.caption, color = colors.text)
                                     }
-                                    Text("Réessayer", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.danger)
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                        Text("Réessayer", Modifier.clickable { scope.launch { mail.syncAll() } }.padding(4.dp), style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.danger)
+                                        val context = androidx.compose.ui.platform.LocalContext.current
+                                        Text("Détails", Modifier.clickable {
+                                            val report = work.flamme.wouahmail.CrashLog.peek() ?: error
+                                            val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                                                .putExtra(android.content.Intent.EXTRA_SUBJECT, "Rapport Wouah Mail").putExtra(android.content.Intent.EXTRA_TEXT, report)
+                                            runCatching { context.startActivity(android.content.Intent.createChooser(send, "Partager le rapport").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                        }.padding(4.dp), style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.danger)
+                                    }
                                 }
                             }
                         }

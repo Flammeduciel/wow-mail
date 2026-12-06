@@ -131,7 +131,11 @@ class MailService(
     val contacts: PhoneContacts,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // A failure in background work is reported, never fatal.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e ->
+        work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Tâche de fond", e)
+        _syncError.value = "Erreur interne : ${e.javaClass.simpleName}${e.message?.let { " ($it)" } ?: ""}"
+    })
     private val providers = HashMap<String, ImapProvider>()
     private val removing = HashSet<String>()
     private var nameBook = NameBook()
@@ -239,7 +243,13 @@ class MailService(
             syncRun ?: CompletableDeferred<Unit>().also { deferred ->
                 syncRun = deferred
                 scope.launch {
-                    try { runSyncAll() } finally {
+                    try {
+                        runSyncAll()
+                    } catch (e: Throwable) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Synchronisation", e)
+                        _syncError.value = "Erreur interne : ${e.javaClass.simpleName}${e.message?.let { " ($it)" } ?: ""}"
+                    } finally {
                         syncLock.withLock { syncRun = null }
                         _progress.value = null
                         deferred.complete(Unit)
@@ -260,6 +270,7 @@ class MailService(
 
     private suspend fun runSyncAll() {
         val accounts = store.listAccounts().filter { it.syncEnabled }
+        work.flamme.wouahmail.CrashLog.note("synchro : ${accounts.size} compte(s)")
         var storedBefore = 0
         _progress.value = SyncProgress(0f, 0)
         accounts.forEachIndexed { index, account ->
@@ -289,9 +300,12 @@ class MailService(
             result.fetchedCount
         } catch (e: SyncCancelledException) {
             0
-        } catch (e: Exception) {
-            // One unreachable account must not block the others; the engine flagged it.
-            Log.w(TAG, "sync failed for ${account.emailAddress}", e)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // One unreachable account must not block the others (even an Error such
+            // as running out of memory on a huge mail): report it, keep the app alive.
+            work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Synchro de ${account.provider}", e)
             _syncError.value = "${account.emailAddress} : ${e.message ?: e.javaClass.simpleName}"
             0
         }

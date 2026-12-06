@@ -20,6 +20,7 @@ import work.flamme.wouahmail.core.parseMessageIds
 import work.flamme.wouahmail.core.sanitizeHtml
 import work.flamme.wouahmail.core.scopedThreadId
 import work.flamme.wouahmail.core.threadKeyOf
+import work.flamme.wouahmail.CrashLog
 import work.flamme.wouahmail.data.MailStore
 
 /** First sync of a folder: the last 30 days... */
@@ -92,6 +93,7 @@ class SyncEngine(
     /** Fetch the remote folders and persist them locally (idempotent, cursors kept). */
     suspend fun ensureFolders(account: Account): List<Folder> {
         val remote = provider.listFolders()
+        CrashLog.note("dossiers : " + remote.joinToString { "${it.role.key}" })
         throwIfCancelled()
         val previous = store.listFolders(account.id).associateBy { it.remoteFolderId }
         return remote.map { r ->
@@ -115,6 +117,7 @@ class SyncEngine(
             now() - INITIAL_WINDOW_MS,
         )
         throwIfCancelled()
+        CrashLog.note("${folder.role.key} : ${uids.size} mail(s) à récupérer${if (initial) " (première synchro)" else ""}")
         val reset = folder.lastUidValidity != null && folder.lastUidValidity != uidValidity
         if (reset) store.deleteMessagesInFolder(folder.id)
         if (uids.isEmpty()) {
@@ -133,6 +136,7 @@ class SyncEngine(
         for (batch in batches) {
             throwIfCancelled()
             val remotes = provider.fetchByUids(remoteFolder, batch.sorted())
+            CrashLog.note("${folder.role.key} : lot de ${remotes.size} reçu (${remotes.sumOf { (it.bodyHtml?.length ?: 0) + it.bodyText.length } / 1024} Ko de texte)")
             for (remote in remotes) {
                 val (message, isNew) = persistMessage(account, folder, remote, known)
                 // The very first sync brings a month of mail: nothing of it is « new ».

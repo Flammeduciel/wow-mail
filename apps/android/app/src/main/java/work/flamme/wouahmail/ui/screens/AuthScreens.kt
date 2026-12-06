@@ -295,11 +295,15 @@ fun ImapLoginScreen(serviceId: String?) {
             if (i == null || s == null) { val f = discoverSettings(email); i = f.imap; s = f.smtp; imap = i; smtp = s }
             // Google shows app passwords as « abcd efgh ijkl mnop ».
             val secret = if (preset?.appPasswordRequired == true) password.replace(" ", "") else password
+            work.flamme.wouahmail.CrashLog.note("connexion ${preset?.id ?: "imap"} : ${i.host}:${i.port}")
             mail.connectImapAccount(email.trim(), null, ImapAccountConfig(i, s, email.trim(), secret, preset?.id))
+            work.flamme.wouahmail.CrashLog.note("connexion réussie, démarrage du temps réel")
             (context.applicationContext as WouahApp).applyBackgroundMode()
             nav.replaceAll(Route.Tabs())
             launch { mail.syncAll() }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e !is Exception) work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Connexion", e)
             val text = e.message ?: e.toString()
             val code = (e as? MailError)?.code ?: ""
             error = if ((code == "AUTH" || Regex("refusé|AUTH", RegexOption.IGNORE_CASE).containsMatchIn(text)) && preset?.appPasswordRequired == true)

@@ -84,7 +84,7 @@ fun avatarInitials(name: String): String {
 fun avatarTintIndex(name: String): Int {
     var hash = 0
     name.trim().lowercase().codePoints().forEach { hash = hash * 31 + it }
-    return Math.abs(hash) % AvatarTintsLight.size
+    return Math.floorMod(hash, AvatarTintsLight.size)
 }
 
 /** Bitmap from a content:// or file path, decoded off the main thread (null when unreadable). */

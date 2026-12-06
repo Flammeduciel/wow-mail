@@ -62,7 +62,8 @@ class MailPushService : Service() {
         // Android 12+ may refuse a foreground start from the background (restart
         // after the process was killed…): give up quietly, the periodic job remains.
         started = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
-            .onFailure { android.util.Log.w("WouahPush", "foreground start refused", it) }.isSuccess
+            .onFailure { work.flamme.wouahmail.CrashLog.recordNonFatal(this, "Démarrage du temps réel", it) }.isSuccess
+        work.flamme.wouahmail.CrashLog.note("temps réel : service ${if (started) "démarré" else "refusé par Android"}")
         if (!started) { stopSelf(); return }
         watchNetwork()
     }
@@ -71,7 +72,7 @@ class MailPushService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (!started) return START_NOT_STICKY
-        runCatching { reload() }.onFailure { android.util.Log.w("WouahPush", "reload failed", it) }
+        runCatching { reload() }.onFailure { work.flamme.wouahmail.CrashLog.recordNonFatal(this, "Temps réel", it) }
         return START_STICKY
     }
 
@@ -165,6 +166,7 @@ class MailPushService : Service() {
                     inbox.addMessageCountListener(object : MessageCountAdapter() {
                         override fun messagesAdded(e: MessageCountEvent) = requestSync(accountId)
                     })
+                    work.flamme.wouahmail.CrashLog.note("temps réel : IDLE connecté")
                     // Mail that arrived while the connection was down.
                     requestSync(accountId)
                     backoff = 5_000L

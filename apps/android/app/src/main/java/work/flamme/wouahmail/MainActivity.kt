@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
@@ -35,7 +41,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import work.flamme.wouahmail.core.RealtimeMode
 import work.flamme.wouahmail.notify.EXTRA_THREAD_ID
-import work.flamme.wouahmail.ui.AlertButton
 import work.flamme.wouahmail.ui.AlertHost
 import work.flamme.wouahmail.ui.LocalMail
 import work.flamme.wouahmail.ui.LocalNav
@@ -45,6 +50,7 @@ import work.flamme.wouahmail.ui.Route
 import work.flamme.wouahmail.ui.ToastHost
 import work.flamme.wouahmail.ui.UiState
 import work.flamme.wouahmail.ui.components.AppButton
+import work.flamme.wouahmail.ui.components.ButtonKind
 import work.flamme.wouahmail.ui.screens.ComposeScreen
 import work.flamme.wouahmail.ui.screens.ContactScreen
 import work.flamme.wouahmail.ui.screens.ConversationListScreen
@@ -71,6 +77,8 @@ class MainActivity : FragmentActivity() {
     private val ui = UiState()
     private lateinit var nav: Navigator
     private val locked = mutableStateOf(false)
+    /** Report of the last crash: shown before anything else (and before any sync). */
+    private val crashReport = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -78,12 +86,15 @@ class MainActivity : FragmentActivity() {
         val settings = mail.settings.value
         nav = Navigator(if (!settings.permissionsIntroDone) Route.Welcome else Route.Tabs())
         locked.value = settings.biometricLock && biometricsAvailable()
+        crashReport.value = CrashLog.peek()
         handleIntent(intent)
 
         // While the app is on screen: a sync on return, then every 30 s without
         // the real-time service (with it, IDLE already brings mail at once).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                // After a crash, nothing runs until the report screen is closed.
+                snapshotFlow { crashReport.value }.first { it == null }
                 mail.foregroundSince = System.currentTimeMillis()
                 try {
                     while (true) {
@@ -101,7 +112,9 @@ class MainActivity : FragmentActivity() {
             WouahTheme(current.theme) {
                 CompositionLocalProvider(LocalNav provides nav, LocalMail provides mail, LocalUi provides ui) {
                     Box(Modifier.fillMaxSize().background(colors.background)) {
-                        if (locked.value) LockScreen { unlock() } else AppNavigation(nav)
+                        val report = crashReport.value
+                        if (report != null) CrashReportScreen(report, onShare = { shareReport(report) }) { CrashLog.clear(); crashReport.value = null }
+                        else if (locked.value) LockScreen { unlock() } else AppNavigation(nav)
                         ToastHost(ui, Modifier.align(Alignment.BottomCenter).padding(bottom = Spacing.xxl * 2))
                         AlertHost(ui)
                     }
@@ -109,25 +122,13 @@ class MainActivity : FragmentActivity() {
             }
         }
         if (locked.value) unlock()
-        offerCrashReport()
     }
 
-    /** After a crash: say so, and let the user send the report (mail, messaging…). */
-    private fun offerCrashReport() {
-        val report = CrashLog.take(this) ?: return
-        ui.showAlert(
-            "Wouah Mail s’est fermé",
-            "L’application a rencontré une erreur la dernière fois. Vous pouvez envoyer le rapport pour aider à corriger le problème.",
-            listOf(
-                AlertButton("Fermer", cancel = true),
-                AlertButton("Partager le rapport") {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_SUBJECT, "Rapport de plantage Wouah Mail")
-                        .putExtra(Intent.EXTRA_TEXT, report)
-                    runCatching { startActivity(Intent.createChooser(send, "Partager le rapport")) }
-                },
-            ),
-        )
+    fun shareReport(report: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Rapport Wouah Mail")
+            .putExtra(Intent.EXTRA_TEXT, report)
+        runCatching { startActivity(Intent.createChooser(send, "Partager le rapport")) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -167,6 +168,25 @@ class MainActivity : FragmentActivity() {
                 .setAllowedAuthenticators(BIOMETRIC_WEAK or DEVICE_CREDENTIAL)
                 .build(),
         )
+    }
+}
+
+@Composable
+private fun CrashReportScreen(report: String, onShare: () -> Unit, onClose: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(colors.background).systemBarsPadding().padding(Spacing.xl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        Text("Wouah Mail s’est fermé", style = Type.title, color = colors.text)
+        Text(
+            "L’application a rencontré une erreur. Envoyez ce rapport pour aider à corriger le problème : il contient l’erreur et les dernières étapes, sans vos mails ni votre mot de passe.",
+            style = Type.body, color = colors.textSecondary,
+        )
+        Box(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceAlt).padding(Spacing.md)) {
+            Text(report, style = Type.caption, color = colors.text, modifier = Modifier.verticalScroll(rememberScrollState()))
+        }
+        AppButton("Partager le rapport", Modifier.fillMaxWidth(), onClick = onShare)
+        AppButton("Continuer", Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, onClick = onClose)
     }
 }
 
