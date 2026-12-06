@@ -119,6 +119,29 @@ fun <T> rememberQuery(initial: T, vararg keys: Any?, load: suspend (MailService)
     return state
 }
 
+/** Last result of each cached query, kept while the app lives. */
+private val queryCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+/**
+ * Like [rememberQuery], but the screen comes back with its last result at once
+ * (back from a conversation): the list keeps its length and scroll position.
+ */
+@Suppress("UNCHECKED_CAST")
+@Composable
+fun <T : Any> rememberCachedQuery(cacheKey: String, initial: T, vararg keys: Any?, load: suspend (MailService) -> T): State<T> {
+    val mail = LocalMail.current
+    val version by mail.version.collectAsState()
+    val state = remember(cacheKey) {
+        val cached = queryCache[cacheKey] as T?
+        mutableStateOf(cached ?: if (SyncQueries.enabled) kotlinx.coroutines.runBlocking { runCatching { load(mail) }.getOrElse { initial } } else initial)
+    }
+    LaunchedEffect(version, cacheKey, *keys) {
+        val fresh = withContext(Dispatchers.IO) { runCatching { load(mail) }.getOrNull() }
+        if (fresh != null) { state.value = fresh; queryCache[cacheKey] = fresh }
+    }
+    return state
+}
+
 @Composable
 fun AlertHost(ui: UiState) {
     val spec = ui.alert.value ?: return

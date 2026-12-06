@@ -105,6 +105,8 @@ import work.flamme.wouahmail.ui.components.SyncRing
 import work.flamme.wouahmail.ui.components.toggle
 import work.flamme.wouahmail.ui.rememberPermissions
 import work.flamme.wouahmail.ui.rememberQuery
+import work.flamme.wouahmail.ui.rememberCachedQuery
+import androidx.compose.runtime.saveable.rememberSaveable
 import work.flamme.wouahmail.ui.theme.Radius
 import work.flamme.wouahmail.ui.theme.Spacing
 import work.flamme.wouahmail.ui.theme.Type
@@ -183,12 +185,14 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
     val syncError by mail.syncError.collectAsState()
     val permissions = rememberPermissions(settings.realtimeMode == RealtimeMode.IDLE)
     var drawerOpen by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(ConversationFilter.ALL) }
-    var actus by remember { mutableStateOf(ActusCategory.ALL) }
-    var limit by remember { mutableIntStateOf(PAGE_SIZE) }
+    // Saved: back from a conversation, the list is as it was left (filter, length, scroll).
+    var filter by rememberSaveable { mutableStateOf(ConversationFilter.ALL) }
+    var actus by rememberSaveable { mutableStateOf(ActusCategory.ALL) }
+    var limit by rememberSaveable { mutableIntStateOf(PAGE_SIZE) }
     var refreshing by remember { mutableStateOf(false) }
     var loadingMore by remember { mutableStateOf(false) }
-    var exhausted by remember { mutableStateOf(false) }
+    var exhausted by rememberSaveable { mutableStateOf(false) }
+    val arrived by mail.arrived.collectAsState()
     var selected by remember { mutableStateOf(setOf<String>()) }
     var subjectsOf by remember { mutableStateOf<ContactGroup?>(null) }
     val menuOpen = remember { mutableStateOf(false) }
@@ -199,7 +203,7 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
         archived -> ListOptions(archivedOnly = true)
         else -> ListOptions(tab = tab, category = if (tab == ConversationTab.ACTUS) actus.category else null)
     }
-    val data by rememberQuery(ListData(), base, filter, limit) { m ->
+    val data by rememberCachedQuery("list:$tab:$archived:$mailboxId:$actus:$filter:$limit", ListData(), base) { m ->
         val accounts = m.listAccounts()
         ListData(
             threads = m.listConversations(base.copy(filter = if (filter == ConversationFilter.ALL) base.filter else filter, limit = limit)),
@@ -328,6 +332,10 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                         if (progress != null && progress.total > 0 && progress.done < progress.total && groups.isNotEmpty() && !archived) {
                             item(key = "sync-progress") { SyncProgressBanner(progress.done, progress.total) }
                         }
+                        val recent = arrived
+                        if ((progress == null || progress.total == 0) && recent != null && groups.isNotEmpty() && !archived) {
+                            item(key = "sync-arrived") { ArrivedBanner(recent) }
+                        }
                         syncError?.let { error ->
                             item(key = "sync-error") {
                                 Row(
@@ -437,3 +445,29 @@ private fun SyncProgressBanner(done: Int, total: Int) {
         }
     }
 }
+
+/** « 298 emails récupérés », a few seconds after a run that brought mail in. */
+@Composable
+private fun ArrivedBanner(arrival: work.flamme.wouahmail.mail.Arrival) {
+    var visible by remember(arrival.at) { mutableStateOf(System.currentTimeMillis() - arrival.at < ARRIVED_SHOWN_MS) }
+    LaunchedEffect(arrival.at) {
+        val left = ARRIVED_SHOWN_MS - (System.currentTimeMillis() - arrival.at)
+        if (left > 0) kotlinx.coroutines.delay(left)
+        visible = false
+    }
+    androidx.compose.animation.AnimatedVisibility(visible) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).clip(RoundedCornerShape(Radius.md))
+                .background(colors.primaryContainer).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
+            Icon(Icons.Default.MarkEmailRead, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            Text(
+                "${arrival.count} email${if (arrival.count > 1) "s" else ""} récupéré${if (arrival.count > 1) "s" else ""}",
+                style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer,
+            )
+        }
+    }
+}
+
+private const val ARRIVED_SHOWN_MS = 5000L

@@ -184,11 +184,28 @@ object ImapClient {
     }
 
     private suspend fun <T> withFolder(c: ServerConfig, name: String, mode: Int = Folder.READ_ONLY, block: (IMAPFolder) -> T): T =
+        try {
+            withFolderOnce(c, name, mode, block)
+        } catch (e: Exception) {
+            // A connection the network dropped (wifi to 4G, phone asleep) still says it
+            // is connected: the first command fails. Forget it, try once on a fresh one.
+            if (!isConnectionLost(e)) throw e
+            work.flamme.wouahmail.CrashLog.note("connexion perdue, reconnexion")
+            drop(c)
+            withFolderOnce(c, name, mode, block)
+        }
+
+    private suspend fun <T> withFolderOnce(c: ServerConfig, name: String, mode: Int, block: (IMAPFolder) -> T): T =
         withStore(c) { store ->
             val folder = store.getFolder(name) as IMAPFolder
             folder.open(mode)
             try { block(folder) } finally { runCatching { folder.close(false) } }
         }
+
+    /** Close and forget the cached connection of this account. */
+    private fun drop(c: ServerConfig) {
+        stores.remove(key(c))?.let { runCatching { it.close() } }
+    }
 
     /** Log in to IMAP and SMTP; AUTH / CONNECT errors carry a readable message. */
     suspend fun testConnection(imap: ServerConfig, smtp: ServerConfig) = io {
@@ -233,16 +250,14 @@ object ImapClient {
      * received since `sinceMs` (all of them when null); otherwise every UID above lastUid.
      * Only UIDs travel here; the mails come by batches with [fetchByUids].
      */
-    suspend fun listUids(imap: ServerConfig, folderName: String, lastUid: Long, limit: Int, sinceMs: Long?): Pair<Long, List<Long>> = io {
+    /** UIDVALIDITY and the UIDs of the `limit` newest mails of the folder (UIDs only: cheap). */
+    suspend fun listNewestUids(imap: ServerConfig, folderName: String, limit: Int): Pair<Long, List<Long>> = io {
         withFolder(imap, folderName) { folder ->
-            val messages: Array<Message> = when {
-                lastUid >= 0 -> folder.getMessagesByUID(lastUid + 1, UIDFolder.LASTUID)
-                sinceMs != null -> folder.search(ReceivedDateTerm(ComparisonTerm.GE, Date(sinceMs)))
-                else -> folder.messageCount.let { n -> if (n == 0) emptyArray() else folder.getMessages(maxOf(1, n - limit + 1), n) }
-            }
-            if (messages.isNotEmpty()) folder.fetch(messages, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
-            val uids = messages.filterNotNull().map { folder.getUID(it) }.filter { it > lastUid }.sorted()
-            folder.uidValidity to (if (lastUid < 0) uids.takeLast(limit) else uids)
+            val n = folder.messageCount
+            if (n <= 0) return@withFolder folder.uidValidity to emptyList()
+            val messages = folder.getMessages(maxOf(1, n - limit + 1), n)
+            folder.fetch(messages, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
+            folder.uidValidity to messages.filterNotNull().map { folder.getUID(it) }.filter { it > 0 }.sorted()
         }
     }
 
@@ -258,8 +273,11 @@ object ImapClient {
     suspend fun fetchOlder(imap: ServerConfig, folderName: String, beforeUid: Long, limit: Int): List<NativeMessage> = io {
         withFolder(imap, folderName) { folder ->
             if (beforeUid <= 1) return@withFolder emptyList()
-            val candidates = folder.getMessagesByUID(maxOf(1, beforeUid - limit * 4L), beforeUid - 1)
-                .filterNotNull().sortedByDescending { folder.getUID(it) }.take(limit)
+            // UIDs have gaps (Gmail labels…): list them all below the cursor, keep the newest.
+            val older = folder.getMessagesByUID(1, beforeUid - 1).filterNotNull().toTypedArray()
+            if (older.isEmpty()) return@withFolder emptyList()
+            folder.fetch(older, FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) })
+            val candidates = older.sortedByDescending { folder.getUID(it) }.take(limit)
             describe(folder, candidates.toTypedArray())
         }
     }
@@ -562,4 +580,20 @@ object ImapClient {
         }
         return current
     }
+}
+
+/** The network went away under the connection (not a server refusal). */
+fun isConnectionLost(error: Throwable): Boolean {
+    var e: Throwable? = error
+    var depth = 0
+    while (e != null && depth++ < 8) {
+        if (e is java.net.SocketException || e is java.net.SocketTimeoutException || e is java.net.UnknownHostException ||
+            e is javax.net.ssl.SSLException || e is java.io.EOFException ||
+            e is com.sun.mail.iap.ConnectionException || e is javax.mail.StoreClosedException || e is javax.mail.FolderClosedException
+        ) return true
+        val next = if (e is javax.mail.MessagingException) e.nextException ?: e.cause else e.cause
+        if (next === e) break
+        e = next
+    }
+    return false
 }

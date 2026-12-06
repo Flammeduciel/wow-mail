@@ -188,6 +188,10 @@ class MailStore(val sql: Sql) {
     fun getOldestRemoteUid(folderId: String): Long? =
         sql.first("SELECT MIN(remote_uid) AS uid FROM messages WHERE folder_id = ? AND remote_uid IS NOT NULL", folderId)?.longOrNull("uid")
 
+    /** Every server UID already stored for this folder. */
+    fun folderRemoteUids(folderId: String): Set<Long> =
+        sql.query("SELECT remote_uid FROM messages WHERE folder_id = ? AND remote_uid IS NOT NULL", folderId).map { it.long("remote_uid") }.toHashSet()
+
     fun listRecentFolderUids(folderId: String, limit: Int): List<Long> =
         sql.query("SELECT remote_uid FROM messages WHERE folder_id = ? AND remote_uid IS NOT NULL ORDER BY remote_uid DESC LIMIT $limit", folderId)
             .map { it.long("remote_uid") }

@@ -5,6 +5,7 @@ import work.flamme.wouahmail.core.Attachment
 import work.flamme.wouahmail.core.DownloadState
 import work.flamme.wouahmail.core.EchoCandidate
 import work.flamme.wouahmail.core.Folder
+import work.flamme.wouahmail.core.FolderRole
 import work.flamme.wouahmail.core.Message
 import work.flamme.wouahmail.core.SENT_ECHO_WINDOW_MS
 import work.flamme.wouahmail.core.SyncState
@@ -23,10 +24,16 @@ import work.flamme.wouahmail.core.threadKeyOf
 import work.flamme.wouahmail.CrashLog
 import work.flamme.wouahmail.data.MailStore
 
-/** First sync of a folder: the last 30 days... */
-const val INITIAL_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
-/** ...up to this many mails (older mail comes with infinite scroll). */
-const val INITIAL_LIMIT = 500
+/**
+ * How many of the newest mails of a folder are kept on the phone: every sync brings
+ * in those still missing (first sync, history of older installs, gaps after a cut).
+ * Older mail comes with infinite scroll.
+ */
+fun keptOnPhone(role: FolderRole) = when (role) {
+    FolderRole.INBOX -> 1000
+    FolderRole.SENT -> 300
+    else -> 100
+}
 
 /** Local row id of a mail known by its Message-ID (shared by sync and sent copies). */
 fun localMessageId(accountId: String, messageId: String) = "msg_${deterministicId(accountId, messageId)}"
@@ -56,7 +63,6 @@ class SyncEngine(
     private val store: MailStore,
     private val provider: ImapProvider,
     private val now: () -> Long = System::currentTimeMillis,
-    private val fetchLimit: Int = 50,
     private val onProgress: ((SyncProgress) -> Unit)? = null,
     private val isCancelled: () -> Boolean = { false },
     /** Called after each stored batch, so the screens can show the mail already there. */
@@ -122,16 +128,13 @@ class SyncEngine(
     }
 
     private suspend fun planFolder(folder: Folder): FolderPlan {
-        // -1: the first sync found nothing in the window; keep looking at the window.
         val initial = folder.lastSyncedUid == null || folder.lastSyncedUid < 0
-        val (uidValidity, uids) = provider.listNewUids(
-            RemoteFolder(folder.remoteFolderId, folder.name, folder.role), folder.lastSyncedUid, folder.lastUidValidity,
-            if (initial) INITIAL_LIMIT else fetchLimit,
-            now() - INITIAL_WINDOW_MS,
-        )
+        val (uidValidity, newest) = provider.listNewestUids(RemoteFolder(folder.remoteFolderId, folder.name, folder.role), keptOnPhone(folder.role))
         val reset = folder.lastUidValidity != null && folder.lastUidValidity != uidValidity
-        CrashLog.note("${folder.role.key} : ${uids.size} mail(s) à récupérer${if (initial) " (première synchro)" else ""}")
-        return FolderPlan(folder, uidValidity, uids, initial, reset)
+        val stored = if (reset) emptySet() else store.folderRemoteUids(folder.id)
+        val missing = newest.filter { it !in stored }
+        CrashLog.note("${folder.role.key} : ${missing.size} mail(s) à récupérer sur ${newest.size}${if (initial) " (première synchro)" else ""}")
+        return FolderPlan(folder, uidValidity, missing, initial, reset)
     }
 
     /** One folder on its own (tests, single-folder refresh). */
@@ -149,39 +152,36 @@ class SyncEngine(
         val initial = plan.initial
         val reset = plan.reset
         if (reset) store.deleteMessagesInFolder(folder.id)
+        // Mail above the cursor arrived since the last sync: that one may ring.
+        val cursor = if (initial || reset) Long.MAX_VALUE else folder.lastSyncedUid ?: Long.MAX_VALUE
         if (uids.isEmpty()) {
-            if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, if (reset) -1L else folder.lastSyncedUid ?: -1L)
+            if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, -1L)
             return SyncResult(emptyList(), 0, reset)
         }
         val remoteFolder = RemoteFolder(folder.remoteFolderId, folder.name, folder.role)
 
-        // The first sync shows the newest mail first; later ones go oldest first so
-        // that the cursor only moves past mail really stored.
-        val ordered = if (initial || reset) uids.reversed() else uids
+        // Newest first, so the screen fills from the top. Nothing is skipped when a run
+        // is cut short: the next one lists again what is still missing.
+        val ordered = uids.sortedDescending()
         val batches = if (ordered.size <= FIRST_BATCH_SIZE) listOf(ordered)
         else listOf(ordered.take(FIRST_BATCH_SIZE)) + ordered.drop(FIRST_BATCH_SIZE).chunked(BATCH_SIZE)
         val known = buildKnownThreadMap(account.id)
         val added = ArrayList<Message>()
-        var maxUid = if (reset) -1L else folder.lastSyncedUid ?: -1L
         for (batch in batches) {
             throwIfCancelled()
             val remotes = provider.fetchByUids(remoteFolder, batch.sorted())
             CrashLog.note("${folder.role.key} : lot de ${remotes.size} reçu (${remotes.sumOf { (it.bodyHtml?.length ?: 0) + it.bodyText.length } / 1024} Ko de texte)")
             for (remote in remotes) {
                 val (message, isNew) = persistMessage(account, folder, remote, known)
-                // The very first sync brings a month of mail: nothing of it is « new ».
-                if (isNew && !initial && !reset) added += message
+                if (isNew && remote.remoteUid > cursor) added += message
                 stored++
             }
             done += batch.size
-            if (!initial && !reset) {
-                maxUid = maxOf(maxUid, batch.max())
-                store.updateFolderSyncCursor(folder.id, uidValidity, maxUid)
-            }
             report()
             onBatchStored?.invoke()
         }
-        if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, maxOf(maxUid, uids.max()))
+        val top = maxOf(if (reset) -1L else folder.lastSyncedUid ?: -1L, uids.max())
+        store.updateFolderSyncCursor(folder.id, uidValidity, top)
         return SyncResult(added, uids.size, reset)
     }
 

@@ -106,6 +106,43 @@ class ImapSyncTest {
     }
 
     @Test
+    fun missingHistoryIsBroughtBackWithoutRinging(): Unit = runBlocking {
+        repeat(40) { deliver(it) }
+        SyncEngine(store, provider).syncAccount(account)
+        val inbox = store.listFolders("acc").first { it.remoteFolderId == "INBOX" }
+        // An older install only kept the last days: the 25 oldest are not on the phone.
+        (1L..25L).forEach { uid -> store.deleteMessage(store.findMessageByRemoteUid("acc", inbox.id, uid)!!.id) }
+        deliver(100)
+        val next = SyncEngine(store, provider).syncAccount(store.getAccount("acc")!!)
+        assertEquals(26, next.fetchedCount)
+        assertEquals(listOf("Sujet 100"), next.added.map { it.subject })
+        assertEquals(41, store.folderRemoteUids(inbox.id).size)
+    }
+
+    @Test
+    fun olderMailIsFoundAcrossUidGaps(): Unit = runBlocking {
+        repeat(20) { deliver(it) }
+        // Mail deleted on the server leaves holes in the UIDs (5 to 15 gone).
+        val session = Session.getInstance(Properties())
+        val imap = session.getStore("imap").apply { connect("127.0.0.1", server.imap.port, me, "secret") }
+        val folder = imap.getFolder("INBOX") as javax.mail.UIDFolder
+        (folder as javax.mail.Folder).open(javax.mail.Folder.READ_WRITE)
+        folder.getMessagesByUID(5, 15).forEach { it.setFlag(javax.mail.Flags.Flag.DELETED, true) }
+        folder.close(true); imap.close()
+
+        val older = provider.fetchOlder(RemoteFolder("INBOX", "INBOX", work.flamme.wouahmail.core.FolderRole.INBOX), 16, 3)
+        assertEquals(listOf(4L, 3L, 2L), older.map { it.remoteUid })
+    }
+
+    @Test
+    fun droppedConnectionsAreRecognised() {
+        val dropped = javax.mail.MessagingException("* BYE", com.sun.mail.iap.ConnectionException("* BYE Jakarta Mail Exception: java.net.SocketException: Software caused connection abort"))
+        assertTrue(isConnectionLost(dropped))
+        assertTrue(isConnectionLost(MailError("CONNECT", "x", javax.mail.MessagingException("x", java.net.SocketException("abort")))))
+        assertTrue(!isConnectionLost(javax.mail.AuthenticationFailedException("refusé")))
+    }
+
+    @Test
     fun bodiesInOldEncodingsAreDecoded(): Unit = runBlocking {
         val user = server.getUserManager().getUser(me)
         fun raw(text: String) = user.deliver(MimeMessage(Session.getInstance(Properties()), text.trimIndent().replace("\n", "\r\n").byteInputStream(Charsets.UTF_8)))

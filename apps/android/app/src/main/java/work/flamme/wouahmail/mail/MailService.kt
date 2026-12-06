@@ -153,6 +153,10 @@ class MailService(
     /** Progress of the running sync, null when idle. */
     val progress: StateFlow<SyncProgress?> = _progress
 
+    private val _arrived = MutableStateFlow<Arrival?>(null)
+    /** Last run that brought mail in, so the list can say « 12 emails récupérés ». */
+    val arrived: StateFlow<Arrival?> = _arrived
+
     private val _syncError = MutableStateFlow<String?>(null)
     /** Why the last sync of an account failed (shown on the list), null once one succeeds. */
     val syncError: StateFlow<String?> = _syncError
@@ -264,7 +268,8 @@ class MailService(
     suspend fun syncAccount(accountId: String) {
         if (syncRun != null) { syncAll(); return }
         val account = store.getAccount(accountId) ?: return
-        syncOne(account) { }
+        val fetched = syncOne(account) { }
+        if (fetched > 0) _arrived.value = Arrival(fetched, now())
         afterSync()
     }
 
@@ -283,6 +288,7 @@ class MailService(
             }
             last?.let { doneBefore += it.total; totalBefore += it.total }
         }
+        if (storedBefore > 0) _arrived.value = Arrival(storedBefore, now())
         afterSync()
     }
 
@@ -298,7 +304,16 @@ class MailService(
         // Each stored batch shows up at once in the list.
         val engine = SyncEngine(store, provider, now, onProgress = onProgress, isCancelled = { account.id in removing }, onBatchStored = ::changed)
         return try {
-            val result = engine.syncAccount(account)
+            val result = try {
+                engine.syncAccount(account)
+            } catch (e: Exception) {
+                // The network dropped under us (wifi to 4G, phone asleep): try once more
+                // a little later; what was stored stays, the rest is listed again.
+                if (e is SyncCancelledException || e is kotlinx.coroutines.CancellationException || !isConnectionLost(e)) throw e
+                work.flamme.wouahmail.CrashLog.note("connexion perdue pendant la synchro, nouvel essai")
+                kotlinx.coroutines.delay(3000)
+                engine.syncAccount(account)
+            }
             applyRemoteChanges(account, provider)
             if (account.id !in removing) notifyIncoming(account, result.added)
             _syncError.value = null
@@ -308,6 +323,12 @@ class MailService(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
+            if (e is Exception && isConnectionLost(e)) {
+                // Not a bug: no crash report, just say it and let the next sync retry.
+                work.flamme.wouahmail.CrashLog.note("connexion perdue : $e")
+                _syncError.value = "${account.emailAddress} : connexion au serveur perdue. Vérifiez le réseau, un nouvel essai se fera tout seul."
+                return 0
+            }
             // One unreachable account must not block the others (even an Error such
             // as running out of memory on a huge mail): report it, keep the app alive.
             work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Synchro de ${account.provider}", e)
@@ -862,3 +883,6 @@ fun work.flamme.wouahmail.core.MailboxQuery.toOptions(limit: Int = -1) = ListOpt
     category = category, folderRole = folderRole, starredOnly = starredOnly, filter = filter,
     archivedOnly = archivedOnly, includeArchived = includeArchived, limit = limit,
 )
+
+/** `count` mails brought in by the run that ended at `at`. */
+data class Arrival(val count: Int, val at: Long)

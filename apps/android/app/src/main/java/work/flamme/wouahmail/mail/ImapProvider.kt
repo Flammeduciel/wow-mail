@@ -140,14 +140,9 @@ class ImapProvider(
      * UIDs of the mail to bring in, oldest first, with the folder's UIDVALIDITY.
      * A changed UIDVALIDITY means the server renumbered the folder: start over.
      */
-    suspend fun listNewUids(folder: RemoteFolder, lastSyncedUid: Long?, knownUidValidity: Long?, limit: Int, sinceMs: Long?): Pair<Long, List<Long>> {
-        val last = lastSyncedUid?.takeIf { it >= 0 } ?: -1L
-        val first = ImapClient.listUids(imap, folder.remoteFolderId, last, limit, if (last < 0) sinceMs else null)
-        if (last >= 0 && knownUidValidity != null && knownUidValidity != first.first) {
-            return ImapClient.listUids(imap, folder.remoteFolderId, -1, limit, sinceMs)
-        }
-        return first
-    }
+    /** UIDVALIDITY and UIDs of the `limit` newest mails of the folder. */
+    suspend fun listNewestUids(folder: RemoteFolder, limit: Int): Pair<Long, List<Long>> =
+        ImapClient.listNewestUids(imap, folder.remoteFolderId, limit)
 
     /** One batch of mail, described and categorised, oldest first. */
     suspend fun fetchByUids(folder: RemoteFolder, uids: List<Long>): List<RemoteMessage> {
