@@ -15,6 +15,8 @@ navigateur.
 | `styles.css`            | Styles des pages légales                           |
 | `assets/`               | Icône, logos des messageries, captures de l'app (`screens/`), polices (Bricolage Grotesque et Inter, licence OFL) |
 
+Après une modification de `home.css` ou `home.js`, incrémenter `?v=N` dans `index.html` : sinon les navigateurs et Cloudflare peuvent garder l'ancienne version plusieurs heures.
+
 Aperçu local : ouvrir `index.html` dans un navigateur, ou `npx serve apps/landing`.
 
 ## Déploiement (Dokploy)
