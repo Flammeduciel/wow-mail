@@ -236,7 +236,7 @@ fun SettingsScreen() {
     val rules by rememberQuery(emptyList<NotificationRule>(), rulesVersion) { m -> m.listRules() }
     val permissions = rememberPermissions(settings.realtimeMode == RealtimeMode.IDLE)
     val biometrics = remember {
-        BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+        runCatching { BiometricManager.from(context).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS }.getOrDefault(false)
     }
     val update = { transform: (work.flamme.wouahmail.core.AppSettings) -> work.flamme.wouahmail.core.AppSettings ->
         scope.launch {

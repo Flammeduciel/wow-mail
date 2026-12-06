@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -109,6 +110,8 @@ private val SHORT_DATE = SimpleDateFormat("dd/MM/yyyy", Locale.FRENCH)
 @Composable
 fun SearchScreen() {
     val mail = LocalMail.current
+    val settings by mail.settings.collectAsState()
+    val previewMax = (settings.autoPreviewMaxMb * 1024 * 1024).toLong()
     val nav = LocalNav.current
     val actions = rememberAttachmentActions()
     var query by rememberSaveable { mutableStateOf("") }
@@ -160,7 +163,7 @@ fun SearchScreen() {
             if (visibleFiles.isEmpty()) empty() else LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 itemsIndexed(visibleFiles, key = { _, it -> it.first.id }) { _, (a, m) ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AttachmentList(listOf(a), { nav.push(Route.Thread(m.threadId)) }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, (mail.settings.value.autoPreviewMaxMb * 1024 * 1024).toLong())
+                        AttachmentList(listOf(a), { nav.push(Route.Thread(m.threadId)) }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, previewMax)
                         HighlightText("${a.filename} · ${m.senderName.ifEmpty { m.senderAddress }} · ${SHORT_DATE.format(m.receivedAt)}", trimmed, Type.caption, colors.textMuted)
                     }
                 }
@@ -199,6 +202,8 @@ private fun matches(filter: FileFilter, kind: AttachmentKind) = when (filter) {
 @Composable
 fun FilesScreen(threadId: String?) {
     val mail = LocalMail.current
+    val settings by mail.settings.collectAsState()
+    val previewMax = (settings.autoPreviewMaxMb * 1024 * 1024).toLong()
     val nav = LocalNav.current
     val actions = rememberAttachmentActions()
     var filter by rememberSaveable { mutableStateOf(FileFilter.ALL) }
@@ -216,7 +221,7 @@ fun FilesScreen(threadId: String?) {
         } else {
             LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 itemsIndexed(visible, key = { _, it -> it.id }) { index, a ->
-                    AttachmentList(listOf(a), { viewed = index }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, (mail.settings.value.autoPreviewMaxMb * 1024 * 1024).toLong())
+                    AttachmentList(listOf(a), { viewed = index }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, previewMax)
                 }
             }
         }

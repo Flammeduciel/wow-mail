@@ -93,7 +93,7 @@ private val LONG_VIBRATION = longArrayOf(0, 600, 300, 600)
  * so there is one channel per sound (plus a silent one).
  */
 class Notifier(private val context: Context) {
-    private val manager = context.getSystemService(NotificationManager::class.java)
+    private val manager by lazy { context.getSystemService(NotificationManager::class.java) }
 
     private fun channelId(soundId: String?, vibration: VibrationMode): String {
         val sound = soundOf(soundId)
@@ -118,7 +118,7 @@ class Notifier(private val context: Context) {
         } else {
             val (_, soundId, vib) = id.split('_')
             val sound = soundOf(soundId)
-            val importance = if (soundId == "urgent" || vib == "long") NotificationManager.IMPORTANCE_MAX else NotificationManager.IMPORTANCE_HIGH
+            val importance = NotificationManager.IMPORTANCE_HIGH // the highest a channel accepts
             NotificationChannel(id, "Messages · ${sound.name}${if (vib == "long") " · vibration longue" else ""}", importance).apply {
                 description = "Notifications des messages suivis."
                 setSound(soundUri(sound), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
@@ -171,7 +171,7 @@ class Notifier(private val context: Context) {
     }
 
     /** The conversation was read (here or elsewhere): its notification leaves the tray. */
-    fun dismissThread(threadId: String) = manager.cancel(tagOf(threadId), 1)
+    fun dismissThread(threadId: String) { runCatching { manager.cancel(tagOf(threadId), 1) } }
 
     fun presentTest(soundId: String?) {
         if (!canNotify()) return

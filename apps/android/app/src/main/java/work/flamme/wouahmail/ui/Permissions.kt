@@ -61,7 +61,7 @@ data class PermissionState(
 
 fun readPermissions(context: Context, realtimeOn: Boolean): List<PermissionState> {
     val notifications = Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-    val battery = context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
+    val battery = runCatching { context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(true)
     val contacts = context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
     return listOf(
         PermissionState(PermissionId.NOTIFICATIONS, "Notifications", "Être prévenu à l’arrivée d’un mail", Icons.Default.NotificationsActive, notifications, true),
@@ -120,10 +120,19 @@ fun PermissionList(states: List<PermissionState>, onRequest: (PermissionId) -> U
                     contentAlignment = Alignment.Center,
                 ) { Icon(s.icon, null, tint = if (s.granted) colors.primary else if (missingVital) colors.danger else colors.textSecondary, modifier = Modifier.size(22.dp)) }
                 Column(Modifier.weight(1f)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(s.label, style = Type.bodySemibold, color = colors.text)
-                        if (s.vital) Text("· essentiel", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.textMuted)
-                    }
+                    // One text so « essentiel » wraps with the label instead of being squeezed.
+                    val muted = colors.textMuted
+                    Text(
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            append(s.label)
+                            if (s.vital) {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(fontSize = Type.caption.fontSize, fontWeight = FontWeight.SemiBold, color = muted))
+                                append("\u00A0\u00A0·\u00A0essentiel")
+                                pop()
+                            }
+                        },
+                        style = Type.bodySemibold, color = colors.text,
+                    )
                     Text(s.description, style = Type.caption, color = colors.textSecondary)
                 }
                 if (s.granted) {

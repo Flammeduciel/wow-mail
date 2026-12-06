@@ -167,7 +167,7 @@ private fun LockScreen(onUnlock: () -> Unit) {
 @Composable
 private fun AppNavigation(nav: Navigator) {
     val holder = rememberSaveableStateHolder()
-    val activity = androidx.compose.ui.platform.LocalContext.current as? FragmentActivity
+    val activity = androidx.activity.compose.LocalActivity.current
     BackHandler { if (!nav.back()) activity?.finish() }
     val route = nav.current
     holder.SaveableStateProvider("${nav.stack.lastIndex}:$route") {

@@ -104,11 +104,15 @@ val LocalUi = staticCompositionLocalOf<UiState> { error("no ui state") }
  * Data loaded off the main thread, reloaded whenever stored mail changes
  * (MailService.version) or one of [keys] changes.
  */
+/** Test hook: queries resolve before the first frame (screenshots). */
+object SyncQueries { @Volatile var enabled = false }
+
 @Composable
 fun <T> rememberQuery(initial: T, vararg keys: Any?, load: suspend (MailService) -> T): State<T> {
     val mail = LocalMail.current
     val version by mail.version.collectAsState()
-    val state = remember { mutableStateOf(initial) }
+    // Screenshot tests load synchronously so the first frame already has data.
+    val state = remember { mutableStateOf(if (SyncQueries.enabled) kotlinx.coroutines.runBlocking { runCatching { load(mail) }.getOrElse { initial } } else initial) }
     LaunchedEffect(version, *keys) {
         state.value = withContext(Dispatchers.IO) { runCatching { load(mail) }.getOrElse { state.value } }
     }

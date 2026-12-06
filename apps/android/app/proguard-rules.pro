@@ -9,3 +9,6 @@
 -dontwarn java.awt.**
 -dontwarn javax.security.**
 -dontwarn org.jspecify.**
+# security-crypto (Tink) references annotation-only classes.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**

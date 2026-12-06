@@ -1,5 +1,6 @@
 package work.flamme.wouahmail.ui.components
 
+import work.flamme.wouahmail.R
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
@@ -96,14 +96,35 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(colors.card).border(1.dp, colors.separator, RoundedCornerShape(Radius.lg))) { content() }
 }
 
-private fun logoRes(context: android.content.Context, name: String) = context.resources.getIdentifier(name, "drawable", context.packageName)
+private val LOGOS = mapOf(
+    "svc_fastmail" to R.drawable.svc_fastmail,
+    "svc_free" to R.drawable.svc_free,
+    "svc_free_wide" to R.drawable.svc_free_wide,
+    "svc_gmail" to R.drawable.svc_gmail,
+    "svc_gmx" to R.drawable.svc_gmx,
+    "svc_gmx_wide" to R.drawable.svc_gmx_wide,
+    "svc_icloud" to R.drawable.svc_icloud,
+    "svc_laposte" to R.drawable.svc_laposte,
+    "svc_laposte_wide" to R.drawable.svc_laposte_wide,
+    "svc_microsoft365" to R.drawable.svc_microsoft365,
+    "svc_orange" to R.drawable.svc_orange,
+    "svc_outlook" to R.drawable.svc_outlook,
+    "svc_ovh" to R.drawable.svc_ovh,
+    "svc_ovh_wide" to R.drawable.svc_ovh_wide,
+    "svc_sfr" to R.drawable.svc_sfr,
+    "svc_yahoo" to R.drawable.svc_yahoo,
+    "svc_yahoo_wide" to R.drawable.svc_yahoo_wide,
+    "svc_zoho" to R.drawable.svc_zoho,
+    "svc_zoho_wide" to R.drawable.svc_zoho_wide,
+)
+
+private fun logoRes(name: String) = LOGOS[name] ?: 0
 
 /** The service's real logo on a white rounded tile (or a coloured monogram). */
 @Composable
 fun ServiceLogo(id: String, color: Long, monogram: String, size: Dp = 44.dp, muted: Boolean = false, wide: Boolean = false) {
-    val context = LocalContext.current
-    val wordmark = if (wide) logoRes(context, "svc_${id}_wide") else 0
-    val square = logoRes(context, "svc_$id")
+    val wordmark = if (wide) logoRes("svc_${id}_wide") else 0
+    val square = logoRes("svc_$id")
     val width = if (wide) size * 2.4f else size
     Box(
         Modifier.width(width).height(size).alpha(if (muted) 0.45f else 1f).clip(RoundedCornerShape(size * 0.24f))

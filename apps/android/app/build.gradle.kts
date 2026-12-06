@@ -33,11 +33,16 @@ android {
     buildFeatures { compose = true }
     packaging {
         resources {
-            excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module", "META-INF/mailcap*", "META-INF/javamail*")
+            // mailcap and javamail.* stay: JavaMail reads them for providers and MIME handlers.
+            excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/*.kotlin_module")
         }
     }
     testOptions { unitTests.isReturnDefaultValues = true }
+    // Screenshot tests live apart so that normal builds never need Paparazzi.
+    if (project.hasProperty("screens")) sourceSets.getByName("test").java.srcDir("src/screens/java")
 }
+
+if (project.hasProperty("screens")) apply(plugin = "app.cash.paparazzi")
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.00")
