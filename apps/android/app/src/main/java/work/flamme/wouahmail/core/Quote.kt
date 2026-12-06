@@ -6,12 +6,25 @@ package work.flamme.wouahmail.core
  */
 data class SplitQuote(val body: String, val quoted: String?)
 
+/*
+ * Whitespace classes spelled out: Android's regex engine rejects the `(?U)`
+ * flag, and without it the JVM's \s ignores non-breaking spaces (Gmail puts
+ * one before « : »). These behave the same on both.
+ */
+private const val SPACES = "\\u00A0\\u1680\\u2000-\\u200A\\u202F\\u205F\\u3000\\uFEFF"
+/** Any whitespace, newlines included. */
+private const val WS = "[\\s$SPACES]"
+/** Whitespace on one line (no newline). */
+private const val HS = "[ \\t\\u000B\\f\\r$SPACES]"
+/** Not whitespace. */
+private const val NWS = "[^\\s$SPACES]"
+
 /**
  * "Le …, X a écrit :" / "On …, X wrote:", up to three lines; a wrapped line is
  * never blank and never starts a new « Le / On ».
  */
 private val ATTRIBUTION = Regex(
-    """(?U)(^|\n)[^\S\n]*((?:Le|On)\b[^\n]{0,200}(?:\n(?![^\S\n]*(?:Le|On)\b)(?=[^\n]*\S)[^\n]{0,200}){0,2}?(?:a\s+écrit|wrote)[^\S\n]*:)[^\S\n]*(\n|$)""",
+    "(^|\\n)$HS*((?:Le|On)\\b[^\\n]{0,200}(?:\\n(?!$HS*(?:Le|On)\\b)(?=[^\\n]*$NWS)[^\\n]{0,200}){0,2}?(?:a$WS+écrit|wrote)$HS*:)$HS*(\\n|$)",
     setOf(RegexOption.IGNORE_CASE),
 )
 
@@ -21,7 +34,7 @@ private val OUTLOOK_SEPARATORS = listOf(
     Regex("""(^|\n)[ \t]*(?:De|From)[ \t]*:[^\n]+\n[ \t]*(?:Envoyé|Sent|Date)[ \t]*:[^\n]+\n""", RegexOption.IGNORE_CASE),
 )
 
-private val QUOTED_OR_BLANK = Regex("""(?U)^\s*(>|$)""")
+private val QUOTED_OR_BLANK = Regex("^$WS*(>|$)")
 
 fun splitQuotedText(text: String?): SplitQuote {
     val source = (text ?: "").replace("\r\n", "\n")
@@ -49,11 +62,11 @@ fun splitQuotedText(text: String?): SplitQuote {
 data class QuoteBlock(val author: String?, val address: String?, val date: String?, val text: String)
 
 private val ATTRIBUTION_LINE = Regex(
-    """(?U)^(?:Le|On)\s+(.+),\s*([^,<\n]+?)\s*(?:<\s*([^>\s]+)\s*>)?\s*(?:a\s+écrit|wrote)\s*:?\s*$""",
+    "^(?:Le|On)$WS+(.+),$WS*([^,<\\n]+?)$WS*(?:<$WS*([^>\\s$SPACES]+)$WS*>)?$WS*(?:a$WS+écrit|wrote)$WS*:?$WS*$",
     RegexOption.IGNORE_CASE,
 )
 private val TIMED_AUTHOR = Regex("""^(.*\d{1,2}[:h]\d{2}(?:\s*[AP]M)?)\s+(.+)$""", RegexOption.IGNORE_CASE)
-private val ONE_QUOTE_LEVEL = Regex("""(?U)^[^\S\n]*>[^\S\n]?""")
+private val ONE_QUOTE_LEVEL = Regex("^$HS*>$HS?")
 
 private fun isFullyQuoted(text: String): Boolean {
     val lines = text.split("\n").filter { it.trim().isNotEmpty() }
