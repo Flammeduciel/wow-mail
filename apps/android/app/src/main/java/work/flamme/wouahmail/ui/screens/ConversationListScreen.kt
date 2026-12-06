@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -270,8 +272,8 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
     val (emptyTitle, emptyText) = EMPTY_COPY.getValue(emptyKey)
 
     val screen: @Composable () -> Unit = {
-        Box(Modifier.fillMaxSize().background(colors.background)) {
-            Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().background(colors.background).let { if (tab == null) it.navigationBarsPadding() else it }) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
                 if (selected.isNotEmpty()) {
                     AppBar(selected.size.toString(), onBack = { selected = emptySet() }, actions = selectionActions)
                 } else {

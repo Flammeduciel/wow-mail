@@ -66,7 +66,6 @@ sealed class Route {
     data class RuleEdit(val ruleId: String?, val prefillSender: String? = null) : Route()
     data object Subscriptions : Route()
     data class Contact(val address: String, val name: String = "") : Route()
-    data class Viewer(val attachmentId: String) : Route()
     data class Files(val threadId: String? = null) : Route()
 }
 
