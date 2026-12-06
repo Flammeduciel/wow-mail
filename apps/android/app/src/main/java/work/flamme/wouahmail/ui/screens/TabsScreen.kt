@@ -103,7 +103,7 @@ fun TabsScreen(initial: ConversationTab) {
                                     .clip(RoundedCornerShape(9.dp)).border(2.dp, colors.surface, RoundedCornerShape(9.dp)).background(colors.unreadBadge)
                                     .padding(horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
-                            ) { Text(if (badge > 99) "99+" else badge.toString(), color = colors.onPrimary, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 12.sp) }
+                            ) { Text(if (badge > 99) "99+" else badge.toString(), style = work.flamme.wouahmail.ui.components.badgeNumberStyle(10.sp, colors.onPrimary)) }
                         }
                     }
                     Text(

@@ -272,11 +272,16 @@ class MailService(
         val accounts = store.listAccounts().filter { it.syncEnabled }
         work.flamme.wouahmail.CrashLog.note("synchro : ${accounts.size} compte(s)")
         var storedBefore = 0
+        var doneBefore = 0
+        var totalBefore = 0
         _progress.value = SyncProgress(0f, 0)
         accounts.forEachIndexed { index, account ->
+            var last: SyncProgress? = null
             storedBefore += syncOne(account) { p ->
-                _progress.value = SyncProgress((index + p.ratio) / accounts.size, storedBefore + p.stored)
+                last = p
+                _progress.value = SyncProgress((index + p.ratio) / accounts.size, storedBefore + p.stored, doneBefore + p.done, totalBefore + p.total)
             }
+            last?.let { doneBefore += it.total; totalBefore += it.total }
         }
         afterSync()
     }

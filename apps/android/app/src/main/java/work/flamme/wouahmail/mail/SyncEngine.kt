@@ -41,12 +41,15 @@ fun toLocalAttachments(messageId: String, remote: List<RemoteAttachment>) = remo
 }
 
 data class SyncResult(val added: List<Message>, val fetchedCount: Int, val uidValidityReset: Boolean)
-data class SyncProgress(val ratio: Float, val stored: Int)
+/** `done` of `total` mails brought in (all folders of the run). */
+data class SyncProgress(val ratio: Float, val stored: Int, val done: Int = 0, val total: Int = 0)
 
 class SyncCancelledException : Exception("Synchronisation interrompue (compte supprimé)")
 
-/** Mails fetched per IMAP round: small enough for the list to fill in steadily. */
-const val BATCH_SIZE = 20
+/** The first batch is small so the newest mail shows within seconds... */
+const val FIRST_BATCH_SIZE = 10
+/** ...then bigger ones: a batch costs a few round trips whatever its size. */
+const val BATCH_SIZE = 50
 
 /** Port of `apps/mail/src/sync/sync-engine.ts`, IMAP only. */
 class SyncEngine(
@@ -63,6 +66,14 @@ class SyncEngine(
 
     private fun throwIfCancelled() { if (isCancelled()) throw SyncCancelledException() }
 
+    /** What one folder has to bring in, known before any mail is downloaded. */
+    private class FolderPlan(val folder: Folder, val uidValidity: Long, val uids: List<Long>, val initial: Boolean, val reset: Boolean)
+
+    private var done = 0
+    private var total = 0
+
+    private fun report() = onProgress?.invoke(SyncProgress(if (total == 0) 1f else minOf(1f, done.toFloat() / total), stored, done, total))
+
     suspend fun syncAccount(account: Account): SyncResult {
         if (!account.syncEnabled) return SyncResult(emptyList(), 0, false)
         store.updateAccountSyncStatus(account.id, SyncStatus.SYNCING, account.lastSyncAt)
@@ -72,17 +83,21 @@ class SyncEngine(
         try {
             val folders = ensureFolders(account)
             stored = 0
-            folders.forEachIndexed { index, folder ->
+            // Count first (UIDs only, fast) so the screen can say « 120 of 512 ».
+            val plans = folders.map { throwIfCancelled(); planFolder(it) }
+            done = 0
+            total = plans.sumOf { it.uids.size }
+            report()
+            for (plan in plans) {
                 throwIfCancelled()
-                val r = syncFolder(account, folder) { share ->
-                    onProgress?.invoke(SyncProgress(minOf(1f, (index + share) / maxOf(1, folders.size)), stored))
-                }
+                val r = syncPlanned(account, plan)
                 added += r.added
                 fetched += r.fetchedCount
                 reset = reset || r.uidValidityReset
             }
             store.updateAccountSyncStatus(account.id, SyncStatus.IDLE, now())
-            onProgress?.invoke(SyncProgress(1f, stored))
+            done = total
+            report()
         } catch (e: Exception) {
             if (e !is SyncCancelledException) store.updateAccountSyncStatus(account.id, SyncStatus.ERROR, account.lastSyncAt)
             throw e
@@ -106,33 +121,48 @@ class SyncEngine(
         }
     }
 
-    suspend fun syncFolder(account: Account, folder: Folder, report: ((Float) -> Unit)? = null): SyncResult {
-        report?.invoke(0f)
+    private suspend fun planFolder(folder: Folder): FolderPlan {
         // -1: the first sync found nothing in the window; keep looking at the window.
         val initial = folder.lastSyncedUid == null || folder.lastSyncedUid < 0
-        val remoteFolder = RemoteFolder(folder.remoteFolderId, folder.name, folder.role)
         val (uidValidity, uids) = provider.listNewUids(
-            remoteFolder, folder.lastSyncedUid, folder.lastUidValidity,
+            RemoteFolder(folder.remoteFolderId, folder.name, folder.role), folder.lastSyncedUid, folder.lastUidValidity,
             if (initial) INITIAL_LIMIT else fetchLimit,
             now() - INITIAL_WINDOW_MS,
         )
-        throwIfCancelled()
-        CrashLog.note("${folder.role.key} : ${uids.size} mail(s) à récupérer${if (initial) " (première synchro)" else ""}")
         val reset = folder.lastUidValidity != null && folder.lastUidValidity != uidValidity
+        CrashLog.note("${folder.role.key} : ${uids.size} mail(s) à récupérer${if (initial) " (première synchro)" else ""}")
+        return FolderPlan(folder, uidValidity, uids, initial, reset)
+    }
+
+    /** One folder on its own (tests, single-folder refresh). */
+    suspend fun syncFolder(account: Account, folder: Folder): SyncResult {
+        val plan = planFolder(folder)
+        done = 0
+        total = plan.uids.size
+        return syncPlanned(account, plan)
+    }
+
+    private suspend fun syncPlanned(account: Account, plan: FolderPlan): SyncResult {
+        val folder = plan.folder
+        val uidValidity = plan.uidValidity
+        val uids = plan.uids
+        val initial = plan.initial
+        val reset = plan.reset
         if (reset) store.deleteMessagesInFolder(folder.id)
         if (uids.isEmpty()) {
             if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, if (reset) -1L else folder.lastSyncedUid ?: -1L)
-            report?.invoke(1f)
             return SyncResult(emptyList(), 0, reset)
         }
+        val remoteFolder = RemoteFolder(folder.remoteFolderId, folder.name, folder.role)
 
         // The first sync shows the newest mail first; later ones go oldest first so
         // that the cursor only moves past mail really stored.
-        val batches = (if (initial || reset) uids.reversed() else uids).chunked(BATCH_SIZE)
+        val ordered = if (initial || reset) uids.reversed() else uids
+        val batches = if (ordered.size <= FIRST_BATCH_SIZE) listOf(ordered)
+        else listOf(ordered.take(FIRST_BATCH_SIZE)) + ordered.drop(FIRST_BATCH_SIZE).chunked(BATCH_SIZE)
         val known = buildKnownThreadMap(account.id)
         val added = ArrayList<Message>()
         var maxUid = if (reset) -1L else folder.lastSyncedUid ?: -1L
-        var done = 0
         for (batch in batches) {
             throwIfCancelled()
             val remotes = provider.fetchByUids(remoteFolder, batch.sorted())
@@ -148,7 +178,7 @@ class SyncEngine(
                 maxUid = maxOf(maxUid, batch.max())
                 store.updateFolderSyncCursor(folder.id, uidValidity, maxUid)
             }
-            report?.invoke(done.toFloat() / uids.size)
+            report()
             onBatchStored?.invoke()
         }
         if (initial || reset) store.updateFolderSyncCursor(folder.id, uidValidity, maxOf(maxUid, uids.max()))

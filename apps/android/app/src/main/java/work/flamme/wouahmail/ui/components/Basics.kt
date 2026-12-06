@@ -131,11 +131,24 @@ fun Avatar(name: String, size: Dp = 40.dp, imageUri: String? = null, badge: Int 
                     .clip(CircleShape).background(colors.primary).padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (badge > 99) "99+" else badge.toString(), color = colors.onPrimary, fontSize = (d.value * 0.5f).sp, fontWeight = FontWeight.Bold, lineHeight = (d.value * 0.6f).sp)
+                Text(if (badge > 99) "99+" else badge.toString(), style = badgeNumberStyle((d.value * 0.5f).sp, colors.onPrimary))
             }
         }
     }
 }
+
+/**
+ * A number centred on its glyphs, not on the font's line box (which leaves
+ * room for accents above and descenders below, so digits sit too low).
+ */
+fun badgeNumberStyle(size: androidx.compose.ui.unit.TextUnit, color: Color) = androidx.compose.ui.text.TextStyle(
+    color = color, fontSize = size, fontWeight = FontWeight.Bold, lineHeight = size,
+    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+    ),
+)
 
 @Composable
 fun Badge(count: Int, max: Int = 99) {
@@ -143,7 +156,7 @@ fun Badge(count: Int, max: Int = 99) {
     Box(
         Modifier.defaultMinSize(minWidth = 18.dp).height(18.dp).clip(RoundedCornerShape(Radius.pill)).background(colors.unreadBadge).padding(horizontal = Spacing.xs),
         contentAlignment = Alignment.Center,
-    ) { Text(if (count > max) "$max+" else count.toString(), color = colors.onPrimary, fontSize = FontSize.xs, fontWeight = FontWeight.SemiBold) }
+    ) { Text(if (count > max) "$max+" else count.toString(), style = badgeNumberStyle(FontSize.xs, colors.onPrimary)) }
 }
 
 data class BarAction(val icon: ImageVector, val label: String, val tint: Color? = null, val alert: Boolean = false, val onClick: () -> Unit)

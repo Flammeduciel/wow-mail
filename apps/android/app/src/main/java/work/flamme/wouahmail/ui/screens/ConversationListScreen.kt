@@ -324,6 +324,10 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                                 }
                             }
                         }
+                        val progress = sync
+                        if (progress != null && progress.total > 0 && progress.done < progress.total && groups.isNotEmpty() && !archived) {
+                            item(key = "sync-progress") { SyncProgressBanner(progress.done, progress.total) }
+                        }
                         syncError?.let { error ->
                             item(key = "sync-error") {
                                 Row(
@@ -356,7 +360,11 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                                     Column(Modifier.fillMaxWidth().padding(top = 96.dp, start = Spacing.xl, end = Spacing.xl), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                                         SyncRing(s.ratio, 96.dp, 7.dp)
                                         Text("Récupération de vos emails…", style = Type.subtitle, color = colors.text)
-                                        Text("Vos conversations apparaissent au fur et à mesure.", style = Type.body, color = colors.textSecondary, textAlign = TextAlign.Center)
+                                        Text(
+                                            if (s.total > 0) "${s.done} sur ${s.total} emails · vos conversations apparaissent au fur et à mesure."
+                                            else "Vos conversations apparaissent au fur et à mesure.",
+                                            style = Type.body, color = colors.textSecondary, textAlign = TextAlign.Center,
+                                        )
                                     }
                                 } else {
                                     EmptyState(if (archived) Icons.Default.Archive else Icons.Default.Forum, emptyTitle, emptyText, Modifier.padding(top = 48.dp)) {
@@ -386,13 +394,6 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                     }
                 }
             }
-            val s = sync
-            if (s != null && groups.isNotEmpty() && !archived && selected.isEmpty()) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).padding(end = Spacing.lg + 6.dp, bottom = Spacing.lg + 56.dp + Spacing.md)
-                        .shadow(3.dp, CircleShape).clip(CircleShape).background(colors.surface).border(1.dp, colors.separator, CircleShape).padding(3.dp),
-                ) { SyncRing(s.ratio, 40.dp, 3.dp) }
-            }
             if (selected.isEmpty() && !archived) {
                 Fab(Icons.Default.Edit, "Nouveau message", Modifier.align(Alignment.BottomEnd).padding(Spacing.lg)) { nav.push(Route.Compose()) }
             }
@@ -415,5 +416,24 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                 }
             },
         )
+    }
+}
+
+/** « Récupération de vos emails · 120 sur 512 » with a thin bar, above the list while it fills. */
+@Composable
+private fun SyncProgressBanner(done: Int, total: Int) {
+    val ratio = if (total == 0) 0f else done.toFloat() / total
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm).clip(RoundedCornerShape(Radius.md))
+            .background(colors.primaryContainer).padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Récupération de vos emails", Modifier.weight(1f), style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
+            Text("$done sur $total", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.primary)
+        }
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(Radius.pill)).background(colors.surface)) {
+            Box(Modifier.fillMaxWidth(ratio.coerceIn(0.02f, 1f)).height(4.dp).clip(RoundedCornerShape(Radius.pill)).background(colors.primary))
+        }
     }
 }

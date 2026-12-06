@@ -74,16 +74,18 @@ class ImapSyncTest {
     fun firstSyncComesInBatchesAndSkipsAttachments(): Unit = runBlocking {
         repeat(65) { deliver(it, attachmentBytes = if (it % 10 == 0) 4_000_000 else 0) }
         val ratios = ArrayList<Float>()
+        val counts = ArrayList<String>()
         var batches = 0
-        val engine = SyncEngine(store, provider, onProgress = { ratios += it.ratio }, onBatchStored = { batches++ })
+        val engine = SyncEngine(store, provider, onProgress = { ratios += it.ratio; counts += "${it.done}/${it.total}" }, onBatchStored = { batches++ })
         val started = System.currentTimeMillis()
         val result = engine.syncAccount(account)
         val elapsed = System.currentTimeMillis() - started
-        println("first sync: ${result.fetchedCount} mails, $batches batches, ${elapsed} ms, progress=$ratios")
+        println("first sync: ${result.fetchedCount} mails, $batches batches, ${elapsed} ms, progress=$counts")
 
         assertEquals(65, result.fetchedCount)
-        assertEquals(4, batches) // 65 mails / 20 per batch
-        assertTrue("progress must move during the fetch", ratios.count { it > 0f && it < 1f } >= 3)
+        assertEquals(3, batches) // 10 first, then 50, then 5
+        assertEquals(listOf("0/65", "10/65", "60/65", "65/65", "65/65"), counts)
+        assertTrue("progress must move during the fetch", ratios.count { it > 0f && it < 1f } >= 2)
         assertTrue(result.added.isEmpty())
 
         val inbox = store.listFolders("acc").first { it.remoteFolderId == "INBOX" }
@@ -101,6 +103,23 @@ class ImapSyncTest {
         assertEquals(setOf("Sujet 100", "Sujet 101"), next.added.map { it.subject }.toSet())
         val again = SyncEngine(store, provider).syncAccount(store.getAccount("acc")!!)
         assertEquals(0, again.fetchedCount)
+    }
+
+    @Test
+    fun bodiesInOldEncodingsAreDecoded(): Unit = runBlocking {
+        val user = server.getUserManager().getUser(me)
+        fun raw(text: String) = user.deliver(MimeMessage(Session.getInstance(Properties()), text.trimIndent().replace("\n", "\r\n").byteInputStream(Charsets.UTF_8)))
+        raw("From: a@x.fr\nTo: $me\nSubject: qp\nMessage-ID: <q1@x>\nContent-Type: text/html; charset=ISO-8859-1\nContent-Transfer-Encoding: quoted-printable\n\n<p>Caf=E9 cr=E8me</p>")
+        raw("From: b@x.fr\nTo: $me\nSubject: b64\nMessage-ID: <q2@x>\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: base64\n\nQm9uam91ciDDoCB0b3VzICE=")
+        raw("From: c@x.fr\nTo: $me\nSubject: alt\nMessage-ID: <q3@x>\nContent-Type: multipart/alternative; boundary=ZZ\n\n--ZZ\nContent-Type: text/plain; charset=UTF-8\n\nTexte été\n--ZZ\nContent-Type: text/html; charset=UTF-8\n\n<b>HTML été</b>\n--ZZ--")
+        SyncEngine(store, provider).syncAccount(account)
+        val inbox = store.listFolders("acc").first { it.remoteFolderId == "INBOX" }
+        val qp = store.findMessageByRemoteUid("acc", inbox.id, 1)!!
+        assertTrue(qp.bodyHtmlSanitized!!, qp.bodyHtmlSanitized!!.contains("Café crème"))
+        assertEquals("Bonjour à tous !", store.findMessageByRemoteUid("acc", inbox.id, 2)!!.bodyText.trim())
+        val alt = store.findMessageByRemoteUid("acc", inbox.id, 3)!!
+        assertEquals("Texte été", alt.bodyText.trim())
+        assertTrue(alt.bodyHtmlSanitized!!.contains("HTML été"))
     }
 
     @Test

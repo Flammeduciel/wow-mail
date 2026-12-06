@@ -113,6 +113,16 @@ fun WouahTheme(preference: ThemePreference = ThemePreference.SYSTEM, content: @C
         inversePrimary = c.inversePrimary, scrim = c.scrim,
         surfaceContainer = c.surface, surfaceContainerHigh = c.surface, surfaceContainerHighest = c.surfaceAlt, surfaceContainerLow = c.surface,
     )
+    // Status and navigation bar icons follow the app's theme, not the phone's:
+    // dark icons on the light theme, light icons on the dark one.
+    val view = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
     CompositionLocalProvider(LocalAppColors provides c) {
         MaterialTheme(colorScheme = scheme, content = content)
     }

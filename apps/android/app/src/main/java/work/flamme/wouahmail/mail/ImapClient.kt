@@ -430,26 +430,104 @@ object ImapClient {
 
     private fun describe(folder: IMAPFolder, messages: Array<Message>): List<NativeMessage> {
         if (messages.isEmpty()) return emptyList()
+        // 1 round trip: envelope, flags, structure (BODYSTRUCTURE) and the threading headers.
         folder.fetch(messages, FetchProfile().apply {
             add(FetchProfile.Item.ENVELOPE); add(FetchProfile.Item.FLAGS); add(FetchProfile.Item.CONTENT_INFO)
             add(UIDFolder.FetchProfileItem.UID)
             listOf("References", "In-Reply-To", "Message-ID", "List-Unsubscribe", "List-Unsubscribe-Post").forEach(::add)
         })
-        return messages.mapNotNull { runCatching { describeOne(folder, it as IMAPMessage) }.getOrNull() }
+        // The text bodies of the whole batch, grouped by MIME section: one command per
+        // section shape (« part 1.2 of these 50 mails ») instead of one per mail.
+        val plans = messages.mapNotNull { m -> runCatching { (m as IMAPMessage) to planBodies(m) }.getOrNull() }
+        val prefetched = runCatching { prefetchBodies(folder, plans) }.getOrElse { emptyMap() }
+        return plans.mapNotNull { (m, plan) -> runCatching { describeOne(folder, m, plan, prefetched) }.getOrNull() }
     }
 
-    private class BodyParts {
-        var text: String? = null
-        var html: String? = null
+    /** A text body to read: its MIME section, transfer encoding and charset. */
+    private class TextPart(val section: String, val part: Part, val html: Boolean) {
+        val encoding: String? = runCatching { (part as? MimeBodyPart)?.encoding ?: (part as? MimeMessage)?.encoding }.getOrNull()
+        val charset: String? = runCatching { javax.mail.internet.ContentType(part.contentType).getParameter("charset") }.getOrNull()
+    }
+
+    private class BodyPlan {
+        var text: TextPart? = null
+        var html: TextPart? = null
         val attachments = ArrayList<NativeAttachment>()
     }
 
-    private fun describeOne(folder: IMAPFolder, message: IMAPMessage): NativeMessage {
-        val body = BodyParts()
-        walk(message, "", body)
+    /**
+     * Walk the structure (from BODYSTRUCTURE, nothing downloaded): first
+     * text/plain and text/html bodies; every other leaf is an attachment.
+     */
+    private fun planBodies(message: IMAPMessage): BodyPlan {
+        val plan = BodyPlan()
+        fun walk(part: Part, path: String) {
+            if (runCatching { part.isMimeType("multipart/*") }.getOrDefault(false)) {
+                val content = runCatching { part.content }.getOrNull()
+                if (content is Multipart) {
+                    for (i in 0 until content.count) walk(content.getBodyPart(i), if (path.isEmpty()) "${i + 1}" else "$path.${i + 1}")
+                    return
+                }
+            }
+            val disposition = runCatching { part.disposition }.getOrNull()
+            val filename = runCatching { part.fileName }.getOrNull()?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
+            val isAttachment = Part.ATTACHMENT.equals(disposition, true) || !filename.isNullOrEmpty()
+            if (!isAttachment && runCatching { part.isMimeType("text/*") }.getOrDefault(false)) {
+                // A single-part message is section 1 of itself.
+                val section = path.ifEmpty { "1" }
+                if (plan.text == null && part.isMimeType("text/plain")) plan.text = TextPart(section, part, html = false)
+                else if (plan.html == null && part.isMimeType("text/html")) plan.html = TextPart(section, part, html = true)
+                return
+            }
+            val mime = runCatching { part.contentType.substringBefore(';').trim().lowercase() }.getOrDefault("application/octet-stream")
+            val size = runCatching { part.size }.getOrDefault(-1)
+            plan.attachments.add(NativeAttachment(filename ?: "Pièce jointe", mime, if (size > 0) (size * 3L / 4L) else 0L, path.ifEmpty { "1" }))
+        }
+        walk(message, "")
+        return plan
+    }
+
+    /** uid → section → raw bytes, fetched with one `UID FETCH set (BODY.PEEK[section])` per section. */
+    private fun prefetchBodies(folder: IMAPFolder, plans: List<Pair<IMAPMessage, BodyPlan>>): Map<Long, Map<String, ByteArray>> {
+        val wanted = HashMap<String, MutableList<Long>>()
+        for ((m, plan) in plans) {
+            val uid = folder.getUID(m)
+            listOfNotNull(plan.text, plan.html).forEach { wanted.getOrPut(it.section) { ArrayList() }.add(uid) }
+        }
+        val result = HashMap<Long, MutableMap<String, ByteArray>>()
+        for ((section, uids) in wanted) {
+            val set = uids.sorted().joinToString(",")
+            val responses = folder.doCommand { protocol -> protocol.command("UID FETCH $set (UID BODY.PEEK[$section])", null) } as Array<*>
+            for (r in responses) {
+                val fetch = r as? com.sun.mail.imap.protocol.FetchResponse ?: continue
+                val uid = fetch.getItem(com.sun.mail.imap.protocol.UID::class.java)?.uid ?: continue
+                val body = fetch.getItem(com.sun.mail.imap.protocol.BODY::class.java) ?: continue
+                val bytes = body.byteArrayInputStream?.readBytes() ?: continue
+                result.getOrPut(uid) { HashMap() }[section] = bytes
+            }
+        }
+        return result
+    }
+
+    /** Decoded text of a body: from the prefetched bytes, else read on its own (one round trip). */
+    private fun readText(uid: Long, text: TextPart?, prefetched: Map<Long, Map<String, ByteArray>>): String? {
+        text ?: return null
+        val raw = prefetched[uid]?.get(text.section)
+        if (raw != null) {
+            runCatching {
+                val decoded = (if (text.encoding.isNullOrBlank()) raw.inputStream() else MimeUtility.decode(raw.inputStream(), text.encoding)).readBytes()
+                val charset = runCatching { java.nio.charset.Charset.forName(MimeUtility.javaCharset(text.charset ?: "UTF-8")) }.getOrDefault(Charsets.UTF_8)
+                return String(decoded, charset)
+            }
+        }
+        return runCatching { text.part.content as? String }.getOrNull()
+    }
+
+    private fun describeOne(folder: IMAPFolder, message: IMAPMessage, plan: BodyPlan, prefetched: Map<Long, Map<String, ByteArray>>): NativeMessage {
+        val uid = folder.getUID(message)
         val from = message.from?.firstOrNull() as? InternetAddress
         return NativeMessage(
-            uid = folder.getUID(message),
+            uid = uid,
             messageId = message.getHeader("Message-ID")?.firstOrNull(),
             inReplyTo = message.getHeader("In-Reply-To")?.firstOrNull(),
             references = message.getHeader("References")?.firstOrNull()?.let { MimeUtility.unfold(it) },
@@ -461,9 +539,9 @@ object ImapClient {
             date = (message.receivedDate ?: message.sentDate)?.time ?: 0L,
             seen = message.isSet(Flags.Flag.SEEN),
             flagged = message.isSet(Flags.Flag.FLAGGED),
-            text = body.text,
-            html = body.html,
-            attachments = body.attachments,
+            text = readText(uid, plan.text, prefetched),
+            html = readText(uid, plan.html, prefetched),
+            attachments = plan.attachments,
             listUnsubscribe = message.getHeader("List-Unsubscribe")?.firstOrNull()?.let { MimeUtility.unfold(it) },
             listUnsubscribePost = message.getHeader("List-Unsubscribe-Post")?.firstOrNull(),
         )
@@ -471,38 +549,6 @@ object ImapClient {
 
     private fun addressList(list: Array<Address>?): List<EmailAddress> =
         list.orEmpty().filterIsInstance<InternetAddress>().map { EmailAddress(it.personal ?: "", it.address ?: "") }
-
-    /** First text/plain and text/html bodies; every other part is an attachment. */
-    private fun walk(part: Part, path: String, acc: BodyParts) {
-        // The structure comes from BODYSTRUCTURE: only multiparts and wanted text
-        // bodies are opened, so attachments are never downloaded during a sync.
-        if (runCatching { part.isMimeType("multipart/*") }.getOrDefault(false)) {
-            val content = runCatching { part.content }.getOrNull()
-            if (content is Multipart) {
-                for (i in 0 until content.count) walk(content.getBodyPart(i), if (path.isEmpty()) "${i + 1}" else "$path.${i + 1}", acc)
-                return
-            }
-        }
-        val disposition = runCatching { part.disposition }.getOrNull()
-        val filename = runCatching { part.fileName }.getOrNull()?.let { runCatching { MimeUtility.decodeText(it) }.getOrDefault(it) }
-        val isAttachment = Part.ATTACHMENT.equals(disposition, true) || !filename.isNullOrEmpty()
-        val wantedText = !isAttachment && (
-            (acc.text == null && runCatching { part.isMimeType("text/plain") }.getOrDefault(false)) ||
-                (acc.html == null && runCatching { part.isMimeType("text/html") }.getOrDefault(false))
-            )
-        val content: Any? = if (wantedText) runCatching { part.content }.getOrNull() else null
-        if (!isAttachment && runCatching { part.isMimeType("text/*") }.getOrDefault(false)) {
-            // A body (an extra alternative or an unreadable one is simply skipped).
-            if (content is String) {
-                if (part.isMimeType("text/plain") && acc.text == null) acc.text = content
-                else if (part.isMimeType("text/html") && acc.html == null) acc.html = content
-            }
-            return
-        }
-        val mime = runCatching { part.contentType.substringBefore(';').trim().lowercase() }.getOrDefault("application/octet-stream")
-        val size = runCatching { part.size }.getOrDefault(-1)
-        acc.attachments.add(NativeAttachment(filename ?: "Pièce jointe", mime, if (size > 0) (size * 3L / 4L) else 0L, path.ifEmpty { "1" }))
-    }
 
     private fun findPart(message: Message, path: String): Part? {
         var current: Part = message
