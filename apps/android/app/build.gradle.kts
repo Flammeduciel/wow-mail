@@ -12,8 +12,8 @@ android {
         applicationId = "work.flamme.wouahmail"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.0.6"
+        versionCode = 8
+        versionName = "2.0.7"
     }
 
     buildTypes {
@@ -62,6 +62,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")
+    // BIMI brand logos are SVG Tiny PS.
+    implementation("com.caverock:androidsvg-aar:1.4")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")

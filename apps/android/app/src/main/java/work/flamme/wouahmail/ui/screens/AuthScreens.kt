@@ -1,5 +1,8 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.core.GmailHelp
+import work.flamme.wouahmail.core.fullText
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -224,40 +227,6 @@ fun LoginScreen() {
     }
 }
 
-/** Gmail: the four steps to get an app password, with direct links. */
-@Composable
-private fun GmailGuide() {
-    val context = LocalContext.current
-    val steps = listOf(
-        "Activez la validation en deux étapes de votre compte Google (obligatoire pour les mots de passe d’application)." to ("Ouvrir la validation en deux étapes" to "https://myaccount.google.com/signinoptions/twosv"),
-        "Ouvrez la page « Mots de passe des applications »." to ("Créer un mot de passe d’application" to "https://myaccount.google.com/apppasswords"),
-        "Donnez-lui un nom, par exemple « Wouah Mail », puis touchez « Créer »." to null,
-        "Copiez le code de 16 lettres affiché par Google et collez-le ci-dessous. Les espaces n’ont pas d’importance." to null,
-    )
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.lg)).background(colors.primaryContainer).padding(Spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Key, null, tint = colors.primary, modifier = Modifier.size(20.dp))
-            Text("Connecter Gmail en 4 étapes", style = Type.bodySemibold, color = colors.onPrimaryContainer)
-        }
-        Text("Google n’accepte pas votre mot de passe habituel dans une application de messagerie. Un mot de passe d’application, propre à Wouah Mail, le remplace. Vous pouvez le révoquer à tout moment.",
-            style = Type.caption, color = colors.onPrimaryContainer)
-        steps.forEachIndexed { i, (text, link) ->
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Box(Modifier.size(24.dp).clip(CircleShape).background(colors.primary), contentAlignment = Alignment.Center) {
-                    Text("${i + 1}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = colors.onPrimary)
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(text, style = Type.caption, color = colors.onPrimaryContainer)
-                    if (link != null) Text("${link.first} ›", Modifier.clickable { openLink(context, link.second) }, style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.link)
-                }
-            }
-        }
-    }
-}
-
 /**
  * Add an IMAP account: address + password (an app password for Gmail, Yahoo,
  * iCloud, Fastmail…). Servers come from the service, the autoconfig database
@@ -280,6 +249,8 @@ fun ImapLoginScreen(serviceId: String?) {
     var error by remember { mutableStateOf<String?>(null) }
     val preset: MailServicePreset? = presetForAddress(email) ?: chosen
     val microsoft = isMicrosoftAddress(email)
+    // Gmail and Google Workspace (found through autoconfig): the guided app-password steps.
+    val gmail = preset?.id == "gmail" || imap?.host.equals("imap.gmail.com", ignoreCase = true)
     val title = chosen?.name ?: "Autre adresse"
 
     fun lookUp() = scope.launch {
@@ -289,12 +260,15 @@ fun ImapLoginScreen(serviceId: String?) {
     }
 
     fun connect() = scope.launch {
-        error = null; busy = true
+        error = null
+        // The usual Google password must not leave the phone: it would be refused anyway.
+        if (gmail && GmailHelp.looksLikeAccountPassword(password)) { error = GmailHelp.checkBeforeConnect(password); return@launch }
+        busy = true
         try {
             var i = imap; var s = smtp
             if (i == null || s == null) { val f = discoverSettings(email); i = f.imap; s = f.smtp; imap = i; smtp = s }
             // Google shows app passwords as « abcd efgh ijkl mnop ».
-            val secret = if (preset?.appPasswordRequired == true) password.replace(" ", "") else password
+            val secret = if (gmail || preset?.appPasswordRequired == true) GmailHelp.normalise(password) else password
             work.flamme.wouahmail.CrashLog.note("connexion ${preset?.id ?: "imap"} : ${i.host}:${i.port}")
             mail.connectImapAccount(email.trim(), null, ImapAccountConfig(i, s, email.trim(), secret, preset?.id))
             work.flamme.wouahmail.CrashLog.note("connexion réussie, démarrage du temps réel")
@@ -306,7 +280,8 @@ fun ImapLoginScreen(serviceId: String?) {
             if (e !is Exception) work.flamme.wouahmail.CrashLog.recordNonFatal(context, "Connexion", e)
             val text = e.message ?: e.toString()
             val code = (e as? MailError)?.code ?: ""
-            error = if ((code == "AUTH" || Regex("refusé|AUTH", RegexOption.IGNORE_CASE).containsMatchIn(text)) && preset?.appPasswordRequired == true)
+            error = if (gmail) GmailHelp.explain(e.fullText(), password)
+            else if ((code == "AUTH" || Regex("refusé|AUTH", RegexOption.IGNORE_CASE).containsMatchIn(text)) && preset?.appPasswordRequired == true)
                 "$text. ${preset.name} demande un mot de passe d’application, pas votre mot de passe habituel." else text
             if (code == "CONNECT" || Regex("CONNECT|connexion", RegexOption.IGNORE_CASE).containsMatchIn(text)) advanced = true
         } finally { busy = false }
@@ -319,14 +294,14 @@ fun ImapLoginScreen(serviceId: String?) {
                 ServiceLogo(preset?.id ?: "other", preset?.color ?: 0xFF607D8B, preset?.monogram ?: "@", 56.dp, wide = true)
                 Text(preset?.name ?: title, style = Type.subtitle, color = colors.text)
             }
-            if (preset?.id == "gmail") GmailGuide()
-            Field("Adresse email") {
+            if (gmail) GmailSteps(email, { email = it }, { lookUp() }, password, { password = it })
+            if (!gmail) Field("Adresse email") {
                 TextInput(email, { email = it }, Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) lookUp() },
                     placeholder = chosen?.domains?.firstOrNull()?.let { "nom@$it" } ?: "nom@exemple.fr",
                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false))
             }
             if (microsoft) Notice(Icons.Default.Schedule, "Les adresses Outlook, Hotmail et Live arrivent bientôt avec la connexion Microsoft.")
-            Field(if (preset?.appPasswordRequired == true) "Mot de passe d’application" else "Mot de passe") {
+            if (!gmail) Field(if (preset?.appPasswordRequired == true) "Mot de passe d’application" else "Mot de passe") {
                 TextInput(password, { password = it }, Modifier.fillMaxWidth(), placeholder = "••••••••",
                     keyboard = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                     visual = if (showPassword) VisualTransformation.None else PasswordVisualTransformation()) {
@@ -334,7 +309,8 @@ fun ImapLoginScreen(serviceId: String?) {
                         tint = colors.textMuted, modifier = Modifier.size(22.dp).clickable { showPassword = !showPassword })
                 }
             }
-            if (preset?.appPasswordRequired == true && preset.id != "gmail") {
+            if (gmail) Unit
+            else if (preset?.appPasswordRequired == true) {
                 Notice(Icons.Default.Key, "", colors.primaryContainer, colors.primary) {
                     Text("${preset.name} n’accepte pas votre mot de passe habituel dans les applications.", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryContainer)
                     Text("Créez un mot de passe d’application : ${preset.hint}.", style = Type.caption, color = colors.onPrimaryContainer)

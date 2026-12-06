@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.HideImage
+import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LightMode
@@ -229,7 +230,7 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
     val settings by mail.settings.collectAsStateCompat()
     var cacheReset by remember { mutableLongStateOf(0) }
-    val data by rememberQuery(SettingsData(), cacheReset) { m -> SettingsData(m.listAccounts(), m.listRules(), m.attachmentCacheSize()) }
+    val data by rememberQuery(SettingsData(), cacheReset) { m -> SettingsData(m.listAccounts(), m.listRules(), m.attachmentCacheSize() + m.avatars.sizeBytes()) }
     var choice by remember { mutableStateOf<PendingChoice<*>?>(null) }
     var signingOut by remember { mutableStateOf<String?>(null) }
     var rulesVersion by remember { mutableLongStateOf(0) }
@@ -368,12 +369,16 @@ fun SettingsScreen() {
                     }) },
                     { SettingRow(Icons.Filled.CleaningServices, "Vider le cache", Tone.ORANGE, detail = formatFileSize(data.cacheBytes)) {
                         ui.confirmDestructive("Vider le cache ?", "Les fichiers seront retéléchargés si besoin.", "Vider") {
-                            scope.launch { withContext(Dispatchers.IO) { mail.clearAttachmentCache() }; cacheReset++ }
+                            scope.launch { withContext(Dispatchers.IO) { mail.clearAttachmentCache(); mail.avatars.clear() }; cacheReset++ }
                         }
                     } },
                 ))
 
                 SettingsGroup("Confidentialité et sécurité", rows = listOf(
+                    { SettingRow(Icons.Filled.Face, "Logos et photos publiques", Tone.BLUE, description = "Gravatar, logos des marques et des sites des expéditeurs", value = settings.publicAvatars, onValueChange = { on ->
+                        update { it.copy(publicAvatars = on) }
+                        if (!on) scope.launch(Dispatchers.IO) { mail.avatars.clear() }
+                    }) },
                     { SettingRow(Icons.Filled.HideImage, "Bloquer les images distantes", Tone.VIOLET, description = "Évite les pixels espions", value = settings.blockRemoteImages, onValueChange = { on -> update { it.copy(blockRemoteImages = on) } }) },
                     { SettingRow(
                         Icons.Filled.Fingerprint, "Verrouillage biométrique", Tone.ROSE,

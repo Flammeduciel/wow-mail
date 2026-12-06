@@ -34,6 +34,8 @@ data class AppSettings(
     val permissionsIntroDone: Boolean = false,
     /** Account shown in the lists; null = every account together. */
     val activeAccountId: String? = null,
+    /** Senders' pictures from Gravatar, brand logos (BIMI) and company websites. */
+    val publicAvatars: Boolean = true,
 )
 
 private object Keys {
@@ -49,6 +51,7 @@ private object Keys {
     const val REALTIME = "notification.realtimeMode"
     const val INTRO = "app.permissionsIntroDone"
     const val ACTIVE_ACCOUNT = "app.activeAccountId"
+    const val PUBLIC_AVATARS = "privacy.publicAvatars"
 }
 
 private fun bool(raw: String?, fallback: Boolean) = when (raw) { "true" -> true; "false" -> false; else -> fallback }
@@ -79,6 +82,7 @@ fun parseAppSettings(raw: Map<String, String>): AppSettings {
         realtimeMode = RealtimeMode.of(raw[Keys.REALTIME]),
         permissionsIntroDone = bool(raw[Keys.INTRO], d.permissionsIntroDone),
         activeAccountId = raw[Keys.ACTIVE_ACCOUNT]?.takeIf { it.isNotEmpty() },
+        publicAvatars = bool(raw[Keys.PUBLIC_AVATARS], d.publicAvatars),
     )
 }
 
@@ -95,6 +99,7 @@ fun serializeAppSettings(s: AppSettings): Map<String, String> = mapOf(
     Keys.REALTIME to s.realtimeMode.key,
     Keys.INTRO to s.permissionsIntroDone.toString(),
     Keys.ACTIVE_ACCOUNT to (s.activeAccountId ?: ""),
+    Keys.PUBLIC_AVATARS to s.publicAvatars.toString(),
 )
 
 /** Within the quiet-hours window (wraps past midnight; start == end disables). */

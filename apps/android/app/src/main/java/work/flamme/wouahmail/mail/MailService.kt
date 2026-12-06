@@ -490,7 +490,11 @@ class MailService(
     fun displayName(address: String, headerName: String? = null): String =
         nameBook.resolve(address, headerName, contacts.get(address)?.name)
 
-    fun photoFor(address: String?): String? = contacts.get(address)?.photoUri
+    /** Public pictures (Gravatar, brand logos, company icons), looked up in the background. */
+    val avatars by lazy { work.flamme.wouahmail.avatars.PublicAvatars(context) { _settings.value.publicAvatars } }
+
+    /** The phone contact's photo first, then a public picture when the setting allows it. */
+    fun photoFor(address: String?): String? = contacts.get(address)?.photoUri ?: avatars.photo(address)
 
     private fun withContactName(t: ThreadSummary): ThreadSummary {
         val name = displayName(t.contact.address, t.contact.name)
