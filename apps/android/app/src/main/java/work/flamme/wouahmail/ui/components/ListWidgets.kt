@@ -225,7 +225,7 @@ fun SubjectsSheet(name: String, threads: List<ThreadSummary>, now: Long, onPick:
                 }
             }
         }
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.clipScroll().verticalScroll(rememberScrollState())) {
             sortSubjects(threads).forEach { t ->
                 val isUnread = t.unreadCount > 0
                 val isSel = t.id in selected
@@ -277,7 +277,7 @@ fun MailboxDrawerContent(current: MailboxId?, counts: Map<MailboxId, MailboxCoun
             Text("Wouah Mail", fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.5).sp, fontWeight = FontWeight.Bold, color = colors.brand)
             if (subtitle != null) Text(subtitle, style = Type.caption, color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.sm).windowInsetsPadding(WindowInsets.navigationBars)) {
+        Column(Modifier.clipScroll().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.sm).windowInsetsPadding(WindowInsets.navigationBars)) {
             Text("BOÎTE DE RÉCEPTION", style = Type.caption, fontWeight = FontWeight.SemiBold, color = colors.textMuted, modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm))
             MAILBOXES.filter { it.section == DrawerSection.INBOX }.forEach { DrawerItem(it.id, it.label, current, counts, onOpen) }
             Box(Modifier.padding(vertical = Spacing.sm, horizontal = Spacing.lg).fillMaxWidth().height(1.dp).background(colors.separator))

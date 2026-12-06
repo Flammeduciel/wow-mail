@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import work.flamme.wouahmail.core.GmailHelp
 import work.flamme.wouahmail.core.fullText
 
@@ -106,7 +108,7 @@ fun WelcomeScreen() {
     val settings by mail.settings.collectAsState()
     val p = rememberPermissions(settings.realtimeMode == RealtimeMode.IDLE)
     Column(Modifier.fillMaxSize().background(colors.groupedBackground).windowInsetsPadding(WindowInsets.systemBars)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.xl).padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        Column(Modifier.weight(1f).clipScroll().verticalScroll(rememberScrollState()).padding(Spacing.xl).padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(80.dp).clip(RoundedCornerShape(26.dp)).background(colors.primaryContainer), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.MarkEmailUnread, null, tint = colors.primary, modifier = Modifier.size(40.dp))
             }
@@ -143,7 +145,7 @@ fun OnboardingScreen() {
     val p = rememberPermissions(settings.realtimeMode == RealtimeMode.IDLE)
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
         AppBar("Réception en arrière-plan", onBack = { nav.back() })
-        Column(Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(Modifier.fillMaxSize().background(colors.groupedBackground).clipScroll().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text("Wouah Mail se connecte directement à votre boîte. Pour qu’un mail sonne dès son arrivée, Android doit laisser l’application travailler en arrière-plan.",
                 Modifier.padding(horizontal = Spacing.xs), style = Type.body.copy(lineHeight = 22.sp), color = colors.textSecondary)
             PermissionList(p.states, p.request)
@@ -164,7 +166,7 @@ fun LoginScreen() {
     val accounts by rememberQuery(emptyList()) { it.listAccounts() }
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars)) {
         AppBar("Ajouter un compte", onBack = if (nav.stack.size > 1) ({ nav.back() }) else null)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(Modifier.fillMaxSize().clipScroll().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             Text("Choisissez votre messagerie. Vos identifiants restent sur ce téléphone, dans son stockage sécurisé.", Modifier.padding(horizontal = Spacing.xs), style = Type.body, color = colors.textSecondary)
             SectionLabel("GOOGLE")
             Card {
@@ -289,7 +291,7 @@ fun ImapLoginScreen(serviceId: String?) {
 
     Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.systemBars).imePadding()) {
         AppBar(title, subtitle = "Connexion IMAP", onBack = { nav.back() })
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        Column(Modifier.weight(1f).clipScroll().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 ServiceLogo(preset?.id ?: "other", preset?.color ?: 0xFF607D8B, preset?.monogram ?: "@", 56.dp, wide = true)
                 Text(preset?.name ?: title, style = Type.subtitle, color = colors.text)

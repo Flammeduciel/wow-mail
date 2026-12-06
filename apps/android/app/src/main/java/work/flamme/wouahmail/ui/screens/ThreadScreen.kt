@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -495,7 +497,7 @@ fun ThreadScreen(id: String, paramName: String, paramAddress: String) {
                 work.flamme.wouahmail.ui.components.Divider()
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.sm)) {
+                LazyColumn(state = listState, reverseLayout = true, modifier = Modifier.clipScroll().fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = Spacing.sm)) {
                     items(rows, key = { it.key }) { row ->
                         when (row) {
                             is Row.Day -> Box(Modifier.fillMaxWidth().padding(vertical = Spacing.sm), contentAlignment = Alignment.Center) {

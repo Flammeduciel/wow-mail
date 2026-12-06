@@ -1,5 +1,7 @@
 package work.flamme.wouahmail
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -187,7 +189,7 @@ private fun CrashReportScreen(report: String, onShare: () -> Unit, onClose: () -
             style = Type.body, color = colors.textSecondary,
         )
         Box(Modifier.weight(1f).fillMaxWidth().background(colors.surfaceAlt).padding(Spacing.md)) {
-            Text(report, style = Type.caption, color = colors.text, modifier = Modifier.verticalScroll(rememberScrollState()))
+            Text(report, style = Type.caption, color = colors.text, modifier = Modifier.clipScroll().verticalScroll(rememberScrollState()))
         }
         AppButton("Partager le rapport", Modifier.fillMaxWidth(), onClick = onShare)
         AppButton("Continuer", Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY, onClick = onClose)

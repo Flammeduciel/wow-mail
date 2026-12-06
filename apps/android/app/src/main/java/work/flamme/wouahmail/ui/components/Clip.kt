@@ -20,3 +20,9 @@ fun Modifier.clip(shape: Shape): Modifier =
         val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
         onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
     }
+
+/**
+ * Keeps a scrolling list inside its bounds. Compose's own scroll clip uses the same
+ * reusable graphics layer and could stop clipping: rows then slid over the top bar.
+ */
+fun Modifier.clipScroll(): Modifier = clip(RectangleShape)

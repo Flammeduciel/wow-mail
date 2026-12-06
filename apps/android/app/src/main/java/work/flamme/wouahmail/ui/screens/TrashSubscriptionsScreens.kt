@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -137,7 +139,7 @@ fun TrashScreen() {
         when {
             list == null || busy == "empty" -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = colors.primary) }
             list.isEmpty() -> EmptyState(Icons.Outlined.DeleteOutline, "La corbeille est vide", "Les mails que vous supprimez apparaissent ici et peuvent être restaurés.", Modifier.fillMaxSize())
-            else -> LazyColumn(Modifier.weight(1f)) {
+            else -> LazyColumn(Modifier.clipScroll().weight(1f)) {
                 itemsIndexed(list, key = { _, it -> it.key }) { _, item ->
                     val count = item.items.size
                     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -232,7 +234,7 @@ fun SubscriptionsScreen() {
                 Text("Recherche des newsletters…", style = Type.caption, color = colors.textSecondary)
             }
             items.isEmpty() -> EmptyState(Icons.Filled.Unsubscribe, "Aucun abonnement détecté", "Les newsletters apparaîtront ici dès qu’elles arrivent.", Modifier.fillMaxSize())
-            else -> LazyColumn(Modifier.weight(1f)) {
+            else -> LazyColumn(Modifier.clipScroll().weight(1f)) {
                 item {
                     Text(
                         "Newsletters et envois publicitaires détectés dans vos mails. Le désabonnement se fait en un appui quand l’expéditeur le permet.",

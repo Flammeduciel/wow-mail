@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -312,7 +314,7 @@ fun ConversationListScreen(tab: ConversationTab? = null, archived: Boolean = fal
                     }
                 }
                 PullToRefreshBox(isRefreshing = refreshing && sync == null, onRefresh = { refresh() }, modifier = Modifier.weight(1f)) {
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                    LazyColumn(state = listState, modifier = Modifier.clipScroll().fillMaxSize()) {
                         item(key = "header") {
                             Column {
                                 if (!archived) SearchPill { nav.push(Route.Search) }

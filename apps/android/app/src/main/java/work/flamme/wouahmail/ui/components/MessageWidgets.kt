@@ -626,7 +626,7 @@ class UndoSend {
 @Composable
 fun PeopleSheet(title: String, people: List<EmailAddress>, photoOf: (String) -> String?, onPick: (EmailAddress) -> Unit, onClose: () -> Unit) {
     Sheet(title = title, onClose = onClose) { dismiss ->
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.clipScroll().verticalScroll(rememberScrollState())) {
             people.forEach { p ->
                 Row(
                     Modifier.fillMaxWidth().clickable { dismiss { onPick(p) } }.padding(horizontal = Spacing.xl, vertical = Spacing.sm),
@@ -688,7 +688,7 @@ fun ContactSheet(
     val phones = details?.phones.orEmpty()
     val organization = listOfNotNull(details?.jobTitle, details?.organization).joinToString(" · ")
     Sheet(onClose = onClose) { dismiss ->
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        Column(Modifier.clipScroll().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Avatar(name, 84.dp, photoUri)
                 Text(name, style = Type.title, color = colors.text, textAlign = TextAlign.Center)

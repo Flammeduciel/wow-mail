@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -242,7 +244,7 @@ fun ComposeScreen(route: Route.Compose) {
                 },
             ) else emptyList(),
         )
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Column(Modifier.weight(1f).clipScroll().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             if (resumable != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(top = Spacing.sm).clip(RoundedCornerShape(Radius.md)).background(colors.primaryContainer).padding(start = Spacing.md, end = Spacing.sm),

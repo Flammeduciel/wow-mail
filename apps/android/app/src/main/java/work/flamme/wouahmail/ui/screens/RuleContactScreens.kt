@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,7 +106,7 @@ fun RuleEditScreen(ruleId: String?, prefillSender: String?) {
     Column(Modifier.fillMaxSize().background(colors.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
         AppBar(if (d == null) "Règle" else if (editing) "Modifier la règle" else "Nouvelle règle", onBack = { nav.back() })
         if (d == null) return@Column
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        Column(Modifier.clipScroll().verticalScroll(rememberScrollState()).padding(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
             SectionTitle("Déclencheur")
             FilterChips(MATCH_TYPES, d.matchType) { draft = d.copy(matchType = it) }
             if (d.matchType != RuleMatchType.ALL) {
@@ -167,7 +169,7 @@ fun ContactScreen(address: String, paramName: String) {
             EmptyState(Icons.Outlined.Forum, "Aucune conversation", modifier = Modifier.fillMaxSize())
             return@Column
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.clipScroll().weight(1f)) {
             itemsIndexed(threads, key = { _, it -> it.id }) { index, t ->
                 if (index > 0) Divider(inset = Spacing.lg + 40.dp + Spacing.md)
                 val isUnread = t.unreadCount > 0

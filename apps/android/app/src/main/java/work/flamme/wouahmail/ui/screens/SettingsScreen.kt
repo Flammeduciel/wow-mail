@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -273,7 +275,7 @@ fun SettingsScreen() {
     Box(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             AppBar("Paramètres", onBack = { nav.back() }, background = colors.groupedBackground)
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
+            Column(Modifier.clipScroll().verticalScroll(rememberScrollState()).padding(bottom = Spacing.xxl)) {
                 // Profile card: the main account.
                 Row(
                     Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.sm).fillMaxWidth().clip(RoundedCornerShape(Radius.lg))

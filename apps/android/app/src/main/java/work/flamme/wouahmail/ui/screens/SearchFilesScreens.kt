@@ -1,5 +1,7 @@
 package work.flamme.wouahmail.ui.screens
 
+import work.flamme.wouahmail.ui.components.clipScroll
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -160,7 +162,7 @@ fun SearchScreen() {
             else EmptyState(Icons.Filled.Search, "Rechercher dans vos messages", "Objet, expéditeur, contenu ou nom de fichier.", Modifier.fillMaxSize())
         }
         if (scope != Scope.MESSAGES) {
-            if (visibleFiles.isEmpty()) empty() else LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            if (visibleFiles.isEmpty()) empty() else LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 itemsIndexed(visibleFiles, key = { _, it -> it.first.id }) { _, (a, m) ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         AttachmentList(listOf(a), { nav.push(Route.Thread(m.threadId)) }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, previewMax)
@@ -169,7 +171,7 @@ fun SearchScreen() {
                 }
             }
         } else {
-            if (visibleResults.isEmpty()) empty() else LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
+            if (visibleResults.isEmpty()) empty() else LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding()) {
                 itemsIndexed(visibleResults, key = { _, it -> it.id }) { index, m ->
                     if (index > 0) Divider(inset = Spacing.lg + 40.dp + Spacing.md)
                     Row(
@@ -219,7 +221,7 @@ fun FilesScreen(threadId: String?) {
         if (visible.isEmpty() && data != null) {
             EmptyState(Icons.Filled.AttachFile, "Aucun fichier", "Rien dans cette catégorie.", Modifier.fillMaxSize())
         } else {
-            LazyColumn(Modifier.weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            LazyColumn(Modifier.clipScroll().weight(1f).navigationBarsPadding(), contentPadding = PaddingValues(Spacing.lg), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 itemsIndexed(visible, key = { _, it -> it.id }) { index, a ->
                     AttachmentList(listOf(a), { viewed = index }, { actions.resolve(it) }, { actions.save(it) }, actions.progress.value, previewMax)
                 }

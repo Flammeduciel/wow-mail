@@ -220,7 +220,7 @@ data class ChipOption<T>(val value: T, val label: String, val count: Int = 0, va
 @Composable
 fun <T> FilterChips(options: List<ChipOption<T>>, value: T, onChange: (T) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg).padding(bottom = Spacing.sm),
+        Modifier.fillMaxWidth().clipScroll().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg).padding(bottom = Spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
     ) {
         options.forEach { o ->

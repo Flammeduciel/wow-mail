@@ -209,7 +209,7 @@ private fun PdfPages(path: String) {
     DisposableEffect(renderer) { onDispose { renderer?.let { runCatching { it.second.close(); it.first.close() } } } }
     val r = renderer?.second
     if (r == null) { CircularProgressIndicator(color = Color.White); return }
-    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    LazyColumn(Modifier.clipScroll().fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         items(r.pageCount) { index ->
             val page by produceState<Bitmap?>(null, r, index) {
                 value = withContext(Dispatchers.IO) {
