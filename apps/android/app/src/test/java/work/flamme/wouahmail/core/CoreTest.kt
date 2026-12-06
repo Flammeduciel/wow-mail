@@ -50,6 +50,11 @@ class CoreTest {
     @Test fun contactsAndNoReply() {
         assertTrue(isNoReplyAddress("no-reply@x.com"))
         assertFalse(isNoReplyAddress("claire@x.com"))
+        listOf("accounts-noreply@google.com", "drive-shares-dm-noreply@google.com", "notifications-noreply@linkedin.com",
+            "jean@noreply.github.com", "NoReply@banque.fr", "do_not_reply@x.fr", "ne-pas-repondre@impots.gouv.fr",
+            "mailer-daemon@googlemail.com", "bounce+abc@x.com").forEach { assertTrue(it, isNoReplyAddress(it)) }
+        // « reply » alone or inside a word is a person.
+        listOf("noreen@x.fr", "replyteam.anna@x.fr", "nora.plyer@x.fr", "contact@x.fr").forEach { assertFalse(it, isNoReplyAddress(it)) }
         val list = listOf(ContactSuggestion("Nicolas Clair", "n@x.fr", 1, null), ContactSuggestion("Claire Martin", "c@x.fr", 1, null))
         assertEquals("Claire Martin", filterContacts(list, "mart").first().name)
     }

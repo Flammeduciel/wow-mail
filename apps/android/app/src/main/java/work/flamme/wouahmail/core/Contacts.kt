@@ -11,12 +11,16 @@ data class ContactSuggestion(
     val photoUri: String? = null,
 )
 
-private val NO_REPLY = Regex(
-    """^(no[._-]?reply|do[._-]?not[._-]?reply|noreply|ne[._-]?pas[._-]?repondre|mailer[._-]?daemon|postmaster|bounces?|notifications?[._-]?no[._-]?reply)([._+-].*)?$""",
-)
+/** « no-reply » anywhere in the address: accounts-noreply@…, x@noreply.github.com, ne-pas-repondre@… */
+private val NO_REPLY_ANYWHERE = Regex("""(^|[^a-z])(no[._-]?reply|do[._-]?not[._-]?reply|ne[._-]?pas[._-]?r[eé]pondre|nepasrepondre)([^a-z]|$)""")
+/** System senders, by the start of the local part. */
+private val SYSTEM_LOCAL = Regex("""^(mailer[._-]?daemon|postmaster|bounces?)([._+-].*)?$""")
 
 /** Addresses that do not accept replies: never suggested, composer hidden. */
-fun isNoReplyAddress(email: String): Boolean = NO_REPLY.matches(email.lowercase().substringBefore('@'))
+fun isNoReplyAddress(email: String): Boolean {
+    val e = email.trim().lowercase()
+    return NO_REPLY_ANYWHERE.containsMatchIn(e) || SYSTEM_LOCAL.matches(e.substringBefore('@'))
+}
 
 private val COMBINING = Regex("\\p{Mn}+")
 

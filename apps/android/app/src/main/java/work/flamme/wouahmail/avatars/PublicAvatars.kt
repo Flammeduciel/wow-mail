@@ -23,8 +23,15 @@ import java.util.concurrent.Executors
  * icon), looked up once in the background and kept on the phone. Reading [photo]
  * from a composable recomposes it when the picture arrives.
  */
+/** A brand or company logo (rounded square, never cropped), not a person's photo. */
+fun isLogoPicture(path: String?) = path?.endsWith(".logo.png") == true
+
 class PublicAvatars(context: Context, private val enabled: () -> Boolean) {
-    private val dir = File(context.filesDir, "avatars").apply { mkdirs() }
+    private val dir = File(context.filesDir, "avatars").apply {
+        mkdirs()
+        // v2 tells photos from logos: forget pictures cached before that.
+        if (!File(this, "v2").exists()) { listFiles()?.forEach { it.delete() }; File(this, "v2").writeText("") }
+    }
     private val pool = Executors.newFixedThreadPool(3)
     private val main = Handler(Looper.getMainLooper())
     /** address → picture path, "" when nothing was found. Snapshot state on purpose. */
@@ -42,16 +49,18 @@ class PublicAvatars(context: Context, private val enabled: () -> Boolean) {
         // Read first: the composable recomposes when a background lookup lands here.
         resolved[key]?.let { return it.ifEmpty { null } }
         memo[key]?.let { return it.ifEmpty { null } }
-        val file = file("p_$key")
+        val photo = file("p_$key")
+        val logo = file("p_$key", LOGO_EXT)
         val none = file("p_$key", ".none")
+        val found = listOf(photo, logo).firstOrNull { it.exists() }
         when {
-            file.exists() && fresh(file, POSITIVE_TTL) -> { memo[key] = file.path; return file.path }
+            found != null && fresh(found, POSITIVE_TTL) -> { memo[key] = found.path; return found.path }
             none.exists() && fresh(none, NEGATIVE_TTL) -> { memo[key] = ""; return null }
         }
         if (pending.add(key)) pool.execute {
-            try { lookup(key, file, none) } finally { pending.remove(key) }
+            try { lookup(key, photo, logo, none) } finally { pending.remove(key) }
         }
-        return if (file.exists()) file.path else null
+        return found?.path
     }
 
     /** Forget everything (setting turned off, cache cleared). */
@@ -64,12 +73,13 @@ class PublicAvatars(context: Context, private val enabled: () -> Boolean) {
 
     fun sizeBytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0
 
-    private fun lookup(address: String, file: File, none: File) {
+    private fun lookup(address: String, photo: File, logo: File, none: File) {
         val domain = AvatarSources.domainOf(address)
         var network = true
+        var file = photo
         val bitmap = try {
             fetchImage(AvatarSources.gravatarUrl(address))
-                ?: domain?.takeUnless { AvatarSources.isFreeMail(it) }?.let { companyLogo(it) }
+                ?: domain?.takeUnless { AvatarSources.isFreeMail(it) }?.let { companyLogo(it) }?.also { file = logo }
         } catch (e: java.io.IOException) {
             network = false // offline or blocked: try again next time, remember nothing
             null
@@ -77,7 +87,7 @@ class PublicAvatars(context: Context, private val enabled: () -> Boolean) {
             null
         }
         if (bitmap != null) {
-            if (save(bitmap, file)) { none.delete(); publish(address, file.path) }
+            if (save(bitmap, file)) { none.delete(); (if (file === photo) logo else photo).delete(); publish(address, file.path) }
         } else if (network) {
             runCatching { none.writeText("") }
             publish(address, "")
@@ -186,6 +196,7 @@ class PublicAvatars(context: Context, private val enabled: () -> Boolean) {
 
     private companion object {
         const val SIZE = 192
+        const val LOGO_EXT = ".logo.png"
         const val POSITIVE_TTL = 30L * 24 * 3600 * 1000
         const val NEGATIVE_TTL = 7L * 24 * 3600 * 1000
     }

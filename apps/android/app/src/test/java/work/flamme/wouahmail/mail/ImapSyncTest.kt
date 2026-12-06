@@ -120,6 +120,22 @@ class ImapSyncTest {
     }
 
     @Test
+    fun newMailComesFirstAndHistoryInSlices(): Unit = runBlocking {
+        repeat(200) { deliver(it) }
+        SyncEngine(store, provider).syncAccount(account)
+        val inbox = store.listFolders("acc").first { it.remoteFolderId == "INBOX" }
+        (1L..180L).forEach { uid -> store.deleteMessage(store.findMessageByRemoteUid("acc", inbox.id, uid)!!.id) }
+        deliver(500)
+        val next = SyncEngine(store, provider).syncAccount(store.getAccount("acc")!!)
+        assertEquals(1 + BACKFILL_PER_RUN, next.fetchedCount)
+        assertEquals(listOf("Sujet 500"), next.added.map { it.subject })
+        // The next sync brings the rest of the history, silently.
+        val rest = SyncEngine(store, provider).syncAccount(store.getAccount("acc")!!)
+        assertEquals(180 - BACKFILL_PER_RUN, rest.fetchedCount)
+        assertTrue(rest.added.isEmpty())
+    }
+
+    @Test
     fun olderMailIsFoundAcrossUidGaps(): Unit = runBlocking {
         repeat(20) { deliver(it) }
         // Mail deleted on the server leaves holes in the UIDs (5 to 15 gone).

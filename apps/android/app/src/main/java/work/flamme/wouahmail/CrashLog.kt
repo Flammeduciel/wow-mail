@@ -64,4 +64,7 @@ object CrashLog {
     fun peek(): String? = crashFile().takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() }
 
     fun clear() { crashFile().delete() }
+
+    /** The recent notes (sync, real time, notifications), oldest first. */
+    fun journal(): String = synchronized(journal) { journal.joinToString("\n") }
 }

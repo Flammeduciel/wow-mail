@@ -53,6 +53,9 @@ data class SyncProgress(val ratio: Float, val stored: Int, val done: Int = 0, va
 
 class SyncCancelledException : Exception("Synchronisation interrompue (compte supprimé)")
 
+/** Older mail still missing brought in per sync (the rest comes with the next ones). */
+const val BACKFILL_PER_RUN = 150
+
 /** The first batch is small so the newest mail shows within seconds... */
 const val FIRST_BATCH_SIZE = 10
 /** ...then bigger ones: a batch costs a few round trips whatever its size. */
@@ -132,7 +135,14 @@ class SyncEngine(
         val (uidValidity, newest) = provider.listNewestUids(RemoteFolder(folder.remoteFolderId, folder.name, folder.role), keptOnPhone(folder.role))
         val reset = folder.lastUidValidity != null && folder.lastUidValidity != uidValidity
         val stored = if (reset) emptySet() else store.folderRemoteUids(folder.id)
-        val missing = newest.filter { it !in stored }
+        var missing = newest.filter { it !in stored }
+        if (!initial && !reset) {
+            // New mail first and whole; history in slices, so a long catch-up never
+            // holds back the next new mail (and its notification) for minutes.
+            val cursor = folder.lastSyncedUid ?: -1L
+            val (newer, older) = missing.partition { it > cursor }
+            missing = newer + older.sortedDescending().take(BACKFILL_PER_RUN)
+        }
         CrashLog.note("${folder.role.key} : ${missing.size} mail(s) à récupérer sur ${newest.size}${if (initial) " (première synchro)" else ""}")
         return FolderPlan(folder, uidValidity, missing, initial, reset)
     }

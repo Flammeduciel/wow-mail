@@ -64,6 +64,7 @@ class MailPushService : Service() {
         started = runCatching { ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type) }
             .onFailure { work.flamme.wouahmail.CrashLog.recordNonFatal(this, "Démarrage du temps réel", it) }.isSuccess
         work.flamme.wouahmail.CrashLog.note("temps réel : service ${if (started) "démarré" else "refusé par Android"}")
+        PushStatus.serviceRunning = started
         if (!started) { stopSelf(); return }
         watchNetwork()
     }
@@ -87,6 +88,9 @@ class MailPushService : Service() {
     }
 
     override fun onDestroy() {
+        PushStatus.serviceRunning = false
+        PushStatus.connectedSince.clear()
+        work.flamme.wouahmail.CrashLog.note("temps réel : service arrêté")
         watchers.values.forEach { it.shutdown() }
         watchers.clear()
         networkCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
@@ -103,12 +107,23 @@ class MailPushService : Service() {
         }
     }
 
-    /** Several IDLE events in a row make one sync. */
+    /** Accounts announced again while their sync was running. */
+    private val again = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Several IDLE events in a row make one sync; an event during that sync makes
+     * one more afterwards (it may announce mail the running sync did not list).
+     */
     private fun requestSync(accountId: String) {
-        if (pendingSyncs[accountId]?.isActive == true) return
+        if (pendingSyncs[accountId]?.isActive == true) { again.add(accountId); return }
         pendingSyncs[accountId] = scope.launch {
-            delay(1500)
-            runCatching { mail.syncAccount(accountId) }
+            while (true) {
+                delay(1500)
+                again.remove(accountId)
+                runCatching { mail.syncAccount(accountId) }
+                    .onFailure { work.flamme.wouahmail.CrashLog.note("temps réel : synchro impossible ($it)") }
+                if (!again.remove(accountId)) break
+            }
         }
     }
 
@@ -164,19 +179,27 @@ class MailPushService : Service() {
                     inbox.open(Folder.READ_ONLY)
                     folder = inbox
                     inbox.addMessageCountListener(object : MessageCountAdapter() {
-                        override fun messagesAdded(e: MessageCountEvent) = requestSync(accountId)
+                        override fun messagesAdded(e: MessageCountEvent) {
+                            PushStatus.lastAnnouncedAt = System.currentTimeMillis()
+                            work.flamme.wouahmail.CrashLog.note("temps réel : nouveau mail annoncé")
+                            requestSync(accountId)
+                        }
                     })
                     work.flamme.wouahmail.CrashLog.note("temps réel : IDLE connecté")
+                    PushStatus.connectedSince[accountId] = System.currentTimeMillis()
                     // Mail that arrived while the connection was down.
                     requestSync(accountId)
                     backoff = 5_000L
                     while (!stopped && inbox.isOpen) inbox.idle(false)
                 } catch (e: AuthenticationFailedException) {
                     // A refused password: retry rarely (the app shows the error when opened).
+                    work.flamme.wouahmail.CrashLog.note("temps réel : connexion refusée par le serveur ($e)")
                     backoff = 30 * 60_000L
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // Network or server error: reconnect with backoff.
+                    if (!stopped) work.flamme.wouahmail.CrashLog.note("temps réel : connexion perdue, nouvel essai (${e.javaClass.simpleName})")
                 } finally {
+                    PushStatus.connectedSince.remove(accountId)
                     runCatching { folder?.takeIf { it.isOpen }?.close(false) }
                     runCatching { store?.close() }
                     folder = null

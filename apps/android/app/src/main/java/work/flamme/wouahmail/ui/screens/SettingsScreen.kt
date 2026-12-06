@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.HideImage
 import androidx.compose.material.icons.filled.Face
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LightMode
@@ -336,6 +337,7 @@ fun SettingsScreen() {
                         { SettingRow(Icons.Filled.Bolt, "Notifications instantanées", Tone.ORANGE, value = realtimeOn, onValueChange = { on -> update { it.copy(realtimeMode = if (on) RealtimeMode.IDLE else RealtimeMode.OFF) } }) },
                         { SettingRow(Icons.Filled.NotificationsNone, "Contenu affiché", detail = CONTENT_MODES.first { it.value == settings.contentMode }.label) { choose("Contenu des notifications", CONTENT_MODES, settings.contentMode) { v -> update { it.copy(contentMode = v) } } } },
                         { SettingRow(Icons.AutoMirrored.Filled.VolumeUp, "Tester la notification", Tone.BLUE) { mail.notifier.presentTest("default") } },
+                        { RealtimeStatusRow(realtimeOn, data.accounts.size, canNotify = mail.notifier.canNotify()) },
                         { SettingRow(Icons.Filled.Tune, "Réception en arrière-plan", Tone.GRAY) { nav.push(Route.Onboarding) } },
                     ),
                 )
@@ -412,3 +414,46 @@ fun SettingsScreen() {
 
 @Composable
 private fun <T> kotlinx.coroutines.flow.StateFlow<T>.collectAsStateCompat() = this.collectAsState()
+
+/** « Temps réel : connecté depuis 14:02 », with the details and the journal on tap. */
+@Composable
+private fun RealtimeStatusRow(enabled: Boolean, accounts: Int, canNotify: Boolean) {
+    val ui = work.flamme.wouahmail.ui.LocalUi.current
+    val context = LocalContext.current
+    // Refreshed every few seconds while the settings are open.
+    var tick by remember { mutableLongStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(3000); tick++ } }
+    val status = work.flamme.wouahmail.mail.PushStatus
+    val clock = java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE)
+    fun at(t: Long?) = t?.let { clock.format(java.util.Date(it)) } ?: "jamais"
+    @Suppress("UNUSED_EXPRESSION") tick
+    val connected = status.connectedSince.size
+    val (detail, problem) = when {
+        !canNotify -> "Notifications bloquées" to true
+        !enabled -> "Désactivé" to false
+        !status.serviceRunning -> "Service arrêté" to true
+        connected == 0 -> "Connexion en cours…" to true
+        connected < accounts -> "$connected compte(s) sur $accounts" to true
+        else -> "Connecté depuis ${at(status.connectedSince.values.minOrNull())}" to false
+    }
+    SettingRow(Icons.Filled.Sensors, "État du temps réel", if (problem) Tone.ROSE else Tone.GREEN, detail = detail) {
+        val lines = buildList {
+            add(if (canNotify) "Notifications autorisées par Android." else "Android bloque les notifications de Wouah Mail : autorisez-les dans les réglages du téléphone.")
+            add(if (status.serviceRunning) "Service temps réel actif." else "Service temps réel arrêté.")
+            add("Comptes à l’écoute : $connected sur $accounts.")
+            add("Dernier mail annoncé : ${at(status.lastAnnouncedAt)}.")
+            add("Dernière notification : ${at(status.lastNotificationAt)}.")
+            add("Un mail que vous vous envoyez à vous-même ne sonne pas.")
+        }
+        ui.showAlert("Temps réel", lines.joinToString("\n"), listOf(
+            work.flamme.wouahmail.ui.AlertButton("Fermer", cancel = true),
+            work.flamme.wouahmail.ui.AlertButton("Partager le journal") {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Journal Wouah Mail")
+                    .putExtra(android.content.Intent.EXTRA_TEXT, (lines + listOf("", "--- Journal ---", work.flamme.wouahmail.CrashLog.journal())).joinToString("\n"))
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, "Partager le journal").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            },
+        ))
+    }
+}
+

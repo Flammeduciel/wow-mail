@@ -274,9 +274,12 @@ class MailService(
         run.await()
     }
 
-    /** One account only (IMAP IDLE woke up for it). */
+    /**
+     * One account only (IMAP IDLE woke up for it). Never just joins a run in
+     * progress: that run listed the server before this mail arrived. The account
+     * lock makes this sync wait for it, then look again.
+     */
     suspend fun syncAccount(accountId: String) {
-        if (syncRun != null) { syncAll(); return }
         val account = store.getAccount(accountId) ?: return
         val fetched = syncOne(account) { }
         if (fetched > 0) _arrived.value = Arrival(fetched, now())
@@ -309,7 +312,13 @@ class MailService(
         changed()
     }
 
-    private suspend fun syncOne(account: Account, onProgress: (SyncProgress) -> Unit): Int {
+    /** One sync at a time per account (full runs and IDLE wake-ups). */
+    private val accountLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    private suspend fun syncOne(account: Account, onProgress: (SyncProgress) -> Unit): Int =
+        accountLocks.getOrPut(account.id) { Mutex() }.withLock { syncOneLocked(account, onProgress) }
+
+    private suspend fun syncOneLocked(account: Account, onProgress: (SyncProgress) -> Unit): Int {
         val provider = provider(account.id) ?: return 0
         // Each stored batch shows up at once in the list.
         val engine = SyncEngine(store, provider, now, onProgress = onProgress, isCancelled = { account.id in removing }, onBatchStored = ::changed)
@@ -436,11 +445,18 @@ class MailService(
 
     fun notifyIncoming(account: Account, messages: List<Message>) {
         if (messages.isEmpty()) return
+        if (!notifier.canNotify()) work.flamme.wouahmail.CrashLog.note("notifications : bloquées par Android (autorisation ou réglages système)")
         val settings = _settings.value
         val rules = store.listRules(account.id)
         val spam = store.getFolderByRole(account.id, FolderRole.SPAM)
         for (message in messages) {
-            if (message.isRead || isSameAddress(message.senderAddress, account.emailAddress) || message.folderId == spam?.id) continue
+            val skip = when {
+                message.isRead -> "déjà lu"
+                isSameAddress(message.senderAddress, account.emailAddress) -> "envoyé par vous-même"
+                message.folderId == spam?.id -> "spam"
+                else -> null
+            }
+            if (skip != null) { work.flamme.wouahmail.CrashLog.note("notification ignorée : $skip"); continue }
             val named = if (meaningfulName(message.senderName, message.senderAddress).isEmpty())
                 message.copy(senderName = displayName(message.senderAddress)) else message.copy(senderName = displayName(message.senderAddress, message.senderName))
             val decision = resolveNotification(
@@ -448,6 +464,8 @@ class MailService(
                 isVip = contacts.get(message.senderAddress)?.starred == true,
             )
             store.recordEvent(message.id, decision.matchedRuleId, now(), if (decision.notify) "notified" else "silenced", decision.reason)
+            work.flamme.wouahmail.CrashLog.note(if (decision.notify) "notification affichée" else "notification silencieuse : ${decision.reason}")
+            PushStatus.lastNotificationAt = now()
             notifier.present(decision, message.threadId, message.receivedAt)
         }
     }

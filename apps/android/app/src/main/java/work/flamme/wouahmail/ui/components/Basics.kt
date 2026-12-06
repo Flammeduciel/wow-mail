@@ -112,7 +112,15 @@ fun rememberBitmap(uri: String?, maxSize: Int = 512): ImageBitmap? {
 fun Avatar(name: String, size: Dp = 40.dp, imageUri: String? = null, badge: Int = 0, badgeRing: Color = colors.background) {
     Box(Modifier.size(size)) {
         val bitmap = rememberBitmap(imageUri, 256)
-        if (bitmap != null) {
+        if (bitmap != null && work.flamme.wouahmail.avatars.isLogoPicture(imageUri)) {
+            // Logos are drawn to be seen whole: a rounded square on white, nothing cut off.
+            val shape = RoundedCornerShape(size * 0.26f)
+            Image(
+                bitmap, name,
+                Modifier.size(size).background(Color.White, shape).clip(shape).border(1.dp, colors.border, shape),
+                contentScale = ContentScale.Fit,
+            )
+        } else if (bitmap != null) {
             Image(bitmap, name, Modifier.size(size).clip(CircleShape), contentScale = ContentScale.Crop)
         } else {
             val tints = if (colors.isDark) AvatarTintsDark else AvatarTintsLight
