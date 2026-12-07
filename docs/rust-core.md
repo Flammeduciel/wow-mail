@@ -5,7 +5,7 @@ Un cœur Rust partagé, `wow_core`, et une interface native par plateforme.
 ```
 Cargo.toml              workspace Rust
 packages/core-rs/       cœur Rust (logique métier), exposé via uniffi
-  src/                  ids.rs, subject.rs, threading.rs, mime.rs (portés de packages/core)
+  src/                  ids, subject, threading, mime, sanitize, html_privacy (portés de packages/core)
 apps/android/           Kotlin + Jetpack Compose, charge libwow_core.so
 apps/ios/WowMail/       Swift + SwiftUI
 scripts/                build-android.sh, build-ios.sh
@@ -27,10 +27,12 @@ scripts/                build-android.sh, build-ios.sh
 | `subject.ts` | `subject.rs` | mêmes cas que `subject.test.ts` |
 | `threading.ts` | `threading.rs` | mêmes cas que `threading.test.ts` et clés identiques au TS |
 | `mime.ts` | `mime.rs` (+ `EmailAddress` dans `models.rs`) | mêmes cas que `mime.test.ts`, sorties identiques au TS sur des cas limites |
+| `sanitize.ts` | `sanitize.rs` | mêmes cas que `sanitize.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
+| `html-privacy.ts` | `html_privacy.rs` | mêmes cas que `html-privacy.test.ts` ; idem |
 
 Les clés de fil sont **identiques** à celles des apps existantes : une base SQLite existante reste valide.
 
-Prochains modules : `sanitize` / `html-privacy`, `rules`, `search`, puis `imap` (`async-imap`) et `smtp` (`lettre`).
+Prochains modules : `rules`, `search`, puis `imap` (`async-imap`) et `smtp` (`lettre`).
 
 ## Démarrage
 
@@ -80,3 +82,4 @@ val keys = index.assign(messagesDuLot)                // un appel pour N message
 
 - Profil release : `opt-level = "z"`, LTO, `strip = "debuginfo"`. Ne pas passer à `strip = true`, car uniffi-bindgen lit les symboles de la bibliothèque.
 - Android : dépendance `net.java.dev.jna:jna` et règles ProGuard qui gardent JNA et `uniffi.**`.
+- Fidélité au TS : `src/js.rs` reproduit le `\s` et le `trim()` de JS (U+FEFF inclus, U+0085 exclu), et les motifs utilisent `(?i-u:…)` / `(?-u:\b)` pour garder l'insensibilité à la casse et les limites de mot ASCII de JS. Seul écart voulu : `build_preview` ne coupe jamais un caractère en deux, là où JS peut laisser une demi-paire de substitution.
