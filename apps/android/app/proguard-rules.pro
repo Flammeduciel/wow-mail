@@ -12,3 +12,7 @@
 # security-crypto (Tink) references annotation-only classes.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+# JNA and the uniffi bindings of the Rust core (wow_core) are called by reflection.
+-keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
+-keep class uniffi.** { *; }

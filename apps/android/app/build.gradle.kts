@@ -69,6 +69,8 @@ dependencies {
     implementation("com.sun.mail:android-activation:1.6.7")
     // BIMI brand logos are SVG Tiny PS.
     implementation("com.caverock:androidsvg-aar:1.4")
+    // Loads libwow_core.so for the uniffi bindings of the Rust core (scripts/build-android.sh).
+    implementation("net.java.dev.jna:jna:5.15.0@aar")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
