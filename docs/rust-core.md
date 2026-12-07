@@ -5,7 +5,7 @@ Un cœur Rust partagé, `wow_core`, et une interface native par plateforme.
 ```
 Cargo.toml              workspace Rust
 packages/core-rs/       cœur Rust (logique métier), exposé via uniffi
-  src/                  ids, subject, threading, mime, sanitize, html_privacy (portés de packages/core)
+  src/                  ids, subject, threading, mime, sanitize, html_privacy, rules (portés de packages/core)
 apps/android/           Kotlin + Jetpack Compose, charge libwow_core.so
 apps/ios/WowMail/       Swift + SwiftUI
 scripts/                build-android.sh, build-ios.sh
@@ -29,10 +29,11 @@ scripts/                build-android.sh, build-ios.sh
 | `mime.ts` | `mime.rs` (+ `EmailAddress` dans `models.rs`) | mêmes cas que `mime.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
 | `sanitize.ts` | `sanitize.rs` | mêmes cas que `sanitize.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
 | `html-privacy.ts` | `html_privacy.rs` | mêmes cas que `html-privacy.test.ts` ; idem |
+| `rules.ts` | `rules.rs` (+ types de règles dans `models.rs`) | mêmes cas que `rules.test.ts` ; décisions identiques au TS sur 30 000 jeux de règles générés |
 
 Les clés de fil sont **identiques** à celles des apps existantes : une base SQLite existante reste valide.
 
-Prochains modules : `rules`, `search`, puis `imap` (`async-imap`) et `smtp` (`lettre`).
+Prochains modules : `search`, puis `imap` (`async-imap`) et `smtp` (`lettre`).
 
 ## Démarrage
 
