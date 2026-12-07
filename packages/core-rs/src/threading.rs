@@ -9,6 +9,7 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 
 use crate::ids::deterministic_id_of;
+use crate::js;
 use crate::subject::normalize_subject;
 
 static ANGLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<([^>]+)>").expect("regex ids"));
@@ -30,13 +31,13 @@ pub fn parse_message_ids(header: Option<String>) -> Vec<String> {
     };
     let mut ids: Vec<String> = ANGLE
         .captures_iter(&header)
-        .map(|c| c[1].trim().to_owned())
+        .map(|c| js::trim(&c[1]).to_owned())
         .collect();
     if ids.is_empty() {
         // Certains clients oublient les chevrons : repli sur les espaces.
         ids = header
-            .split_whitespace()
-            .filter(|t| t.contains('@'))
+            .split(js::is_ws)
+            .filter(|t| !t.is_empty() && t.contains('@'))
             .map(str::to_owned)
             .collect();
     }
@@ -46,7 +47,7 @@ pub fn parse_message_ids(header: Option<String>) -> Vec<String> {
 /// Normalise un message-id sous la forme `<id>`.
 #[uniffi::export]
 pub fn format_message_id(id: String) -> String {
-    let trimmed = id.trim();
+    let trimmed = js::trim(&id);
     if trimmed.starts_with('<') && trimmed.ends_with('>') {
         return trimmed.to_owned();
     }
@@ -64,12 +65,17 @@ pub fn compute_thread_key(
     input: ThreadingInput,
     known_thread_by_message_id: HashMap<String, String>,
 ) -> String {
+    compute_thread_key_ref(&input, &known_thread_by_message_id)
+}
+
+/// Variante sans copie de la table, partagée avec [`ThreadIndex`].
+fn compute_thread_key_ref(input: &ThreadingInput, known: &HashMap<String, String>) -> String {
     let in_reply_to = parse_message_ids(input.in_reply_to.clone());
     let references = parse_message_ids(input.references_header.clone());
 
-    let parents = dedupe(in_reply_to.iter().chain(references.iter()).cloned().collect());
-    for parent in &parents {
-        if let Some(existing) = known_thread_by_message_id.get(parent) {
+    for parent in in_reply_to.iter().chain(references.iter()) {
+        // `if (existing)` en TS : une clé vide ne compte pas.
+        if let Some(existing) = known.get(parent).filter(|key| !key.is_empty()) {
             return existing.clone();
         }
     }
@@ -86,7 +92,7 @@ pub fn compute_thread_key(
         return format!("msg:{}", deterministic_id_of(&root));
     }
 
-    let normalized = normalize_subject(input.subject);
+    let normalized = normalize_subject(input.subject.clone());
     let basis = if normalized.is_empty() { "(sans sujet)".to_owned() } else { normalized };
     format!("sub:{}", deterministic_id_of(&basis))
 }
@@ -202,6 +208,21 @@ mod tests {
     }
 
     #[test]
+    fn ignores_empty_known_keys_like_javascript() {
+        let known = HashMap::from([("a@x".to_owned(), String::new())]);
+        let key = compute_thread_key(input(Some("<b@x>"), Some("<a@x>"), None, "Re: A"), known.clone());
+        assert_eq!(key, compute_thread_key(input(Some("<b@x>"), Some("<a@x>"), None, "Re: A"), none()));
+        let batch = ThreadIndex::with_known(known).assign(vec![input(Some("<b@x>"), Some("<a@x>"), None, "Re: A")]);
+        assert_eq!(batch, [key]);
+    }
+
+    #[test]
+    fn splits_bare_ids_on_javascript_whitespace() {
+        assert_eq!(parse_message_ids(Some("a@x\u{FEFF}b@y".into())), ["a@x", "b@y"]);
+        assert_eq!(parse_message_ids(Some("a@x\u{85}b@y".into())), ["a@x\u{85}b@y"]);
+    }
+
+    #[test]
     fn scopes_per_account() {
         assert_eq!(scoped_thread_id("acc1".into(), "msg:root".into()), "acc1::msg:root");
         assert_ne!(
@@ -271,18 +292,6 @@ impl ThreadIndex {
     pub fn len(&self) -> u64 {
         self.known.lock().expect("index verrouillé").len() as u64
     }
-}
-
-/// Variante interne sans copie de la table.
-fn compute_thread_key_ref(input: &ThreadingInput, known: &HashMap<String, String>) -> String {
-    let in_reply_to = parse_message_ids(input.in_reply_to.clone());
-    let references = parse_message_ids(input.references_header.clone());
-    for parent in in_reply_to.iter().chain(references.iter()) {
-        if let Some(existing) = known.get(parent) {
-            return existing.clone();
-        }
-    }
-    compute_thread_key(input.clone(), HashMap::new())
 }
 
 #[cfg(test)]

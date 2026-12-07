@@ -7,13 +7,15 @@
 use once_cell::sync::Lazy;
 use regex::Regex;
 
+use crate::js::{self, dot, ws};
 use crate::models::EmailAddress;
 
-static ANGLE_ADDRESS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(.*?)<([^>]+)>\s*$").expect("regex chevrons"));
-static QUOTED: Lazy<Regex> = Lazy::new(|| Regex::new(r#"^"(.*)"$"#).expect("regex guillemets"));
-static ESCAPED: Lazy<Regex> = Lazy::new(|| Regex::new(r"\\(.)").expect("regex échappement"));
+static ANGLE_ADDRESS: Lazy<Regex> =
+    Lazy::new(|| Regex::new(concat!("^(", dot!(), "*?)<([^>]+)>", ws!(), "*$")).expect("regex chevrons"));
+static QUOTED: Lazy<Regex> = Lazy::new(|| Regex::new(concat!(r#"^"("#, dot!(), r#"*)"$"#)).expect("regex guillemets"));
+static ESCAPED: Lazy<Regex> = Lazy::new(|| Regex::new(concat!(r"\\(", dot!(), ")")).expect("regex échappement"));
 static FIRST_ANGLE: Lazy<Regex> = Lazy::new(|| Regex::new(r"<([^>]+)>").expect("regex chevrons"));
-static TRAILING: Lazy<Regex> = Lazy::new(|| Regex::new(r"[>\s]+$").expect("regex fin"));
+static TRAILING: Lazy<Regex> = Lazy::new(|| Regex::new(r"[>\s\x{FEFF}--\x{85}]+$").expect("regex fin"));
 
 /// Découpe un en-tête sur les virgules hors guillemets et hors chevrons.
 fn split_top_level(value: &str) -> Vec<String> {
@@ -42,7 +44,7 @@ fn split_top_level(value: &str) -> Vec<String> {
         }
         previous = Some(c);
     }
-    if !current.trim().is_empty() {
+    if !js::trim(&current).is_empty() {
         parts.push(current);
     }
     parts
@@ -51,15 +53,15 @@ fn split_top_level(value: &str) -> Vec<String> {
 /// Lit une adresse seule. `None` quand aucune adresse n'est présente.
 #[uniffi::export]
 pub fn parse_address(value: String) -> Option<EmailAddress> {
-    let token = value.trim();
+    let token = js::trim(&value);
     if token.is_empty() {
         return None;
     }
 
     if let Some(angle) = ANGLE_ADDRESS.captures(token) {
-        let name = QUOTED.replace(angle[1].trim(), "$1");
+        let name = QUOTED.replace(js::trim(&angle[1]), "$1");
         let name = ESCAPED.replace_all(&name, "$1").into_owned();
-        let address = angle[2].trim().to_owned();
+        let address = js::trim(&angle[2]).to_owned();
         if address.is_empty() {
             return None;
         }
@@ -67,7 +69,7 @@ pub fn parse_address(value: String) -> Option<EmailAddress> {
         return Some(EmailAddress { name, address });
     }
 
-    let address = QUOTED.replace(token, "$1").trim().to_owned();
+    let address = js::trim(&QUOTED.replace(token, "$1")).to_owned();
     address.contains('@').then(|| EmailAddress { name: address.clone(), address })
 }
 
@@ -85,7 +87,7 @@ pub fn parse_address_list(header: Option<String>) -> Vec<EmailAddress> {
 /// Rend une adresse pour un en-tête ou un libellé d'interface.
 #[uniffi::export]
 pub fn format_address(address: EmailAddress) -> String {
-    let name = address.name.trim();
+    let name = js::trim(&address.name);
     if name.is_empty() || name.to_lowercase() == address.address.to_lowercase() {
         return address.address;
     }
@@ -96,16 +98,16 @@ pub fn format_address(address: EmailAddress) -> String {
 /// Accepte une adresse nue comme une valeur `Nom <addr>`.
 #[uniffi::export]
 pub fn extract_domain(address: String) -> String {
-    let raw = address.trim();
-    let bare = FIRST_ANGLE.captures(raw).map_or(raw, |c| c.get(1).map_or(raw, |m| m.as_str())).trim();
+    let raw = js::trim(&address);
+    let bare = js::trim(FIRST_ANGLE.captures(raw).map_or(raw, |c| c.get(1).map_or(raw, |m| m.as_str())));
     let Some(at) = bare.rfind('@') else { return String::new() };
-    TRAILING.replace(&bare[at + 1..], "").trim().to_lowercase()
+    js::trim(&TRAILING.replace(&bare[at + 1..], "")).to_lowercase()
 }
 
 /// Compare deux adresses sans tenir compte de la casse.
 #[uniffi::export]
 pub fn is_same_address(a: String, b: String) -> bool {
-    a.trim().to_lowercase() == b.trim().to_lowercase()
+    js::trim(&a).to_lowercase() == js::trim(&b).to_lowercase()
 }
 
 /// L'adresse appartient-elle à l'identité donnée (soi-même) ?
@@ -195,5 +197,12 @@ mod tests {
     fn rejects_tokens_without_address() {
         assert_eq!(parse_address("Alice <  >".into()), None);
         assert_eq!(parse_address("undisclosed-recipients:;".into()), None);
+    }
+
+    #[test]
+    fn treats_line_breaks_and_whitespace_like_javascript() {
+        // `.` de JS ne traverse pas `\r` : pas de forme `Nom <addr>`, le jeton entier passe pour une adresse nue.
+        assert_eq!(parse_address("Al\rice <a@x.com>".into()), Some(addr("Al\rice <a@x.com>", "Al\rice <a@x.com>")));
+        assert_eq!(parse_address("\u{FEFF}a@x.com\u{FEFF}".into()), Some(addr("a@x.com", "a@x.com")));
     }
 }

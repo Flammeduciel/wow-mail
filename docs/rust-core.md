@@ -24,9 +24,9 @@ scripts/                build-android.sh, build-ios.sh
 | Module TS (`packages/core`) | Rust | Tests |
 | --- | --- | --- |
 | `ids.ts` | `ids.rs` | identique bit à bit au TS (fixtures générées) |
-| `subject.ts` | `subject.rs` | mêmes cas que `subject.test.ts` |
-| `threading.ts` | `threading.rs` | mêmes cas que `threading.test.ts` et clés identiques au TS |
-| `mime.ts` | `mime.rs` (+ `EmailAddress` dans `models.rs`) | mêmes cas que `mime.test.ts`, sorties identiques au TS sur des cas limites |
+| `subject.ts` | `subject.rs` | mêmes cas que `subject.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
+| `threading.ts` | `threading.rs` | mêmes cas que `threading.test.ts` ; clés identiques au TS (fixtures et 30 000 entrées générées) |
+| `mime.ts` | `mime.rs` (+ `EmailAddress` dans `models.rs`) | mêmes cas que `mime.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
 | `sanitize.ts` | `sanitize.rs` | mêmes cas que `sanitize.test.ts` ; sorties identiques au TS sur 30 000 entrées générées |
 | `html-privacy.ts` | `html_privacy.rs` | mêmes cas que `html-privacy.test.ts` ; idem |
 
@@ -82,4 +82,4 @@ val keys = index.assign(messagesDuLot)                // un appel pour N message
 
 - Profil release : `opt-level = "z"`, LTO, `strip = "debuginfo"`. Ne pas passer à `strip = true`, car uniffi-bindgen lit les symboles de la bibliothèque.
 - Android : dépendance `net.java.dev.jna:jna` et règles ProGuard qui gardent JNA et `uniffi.**`.
-- Fidélité au TS : `src/js.rs` reproduit le `\s` et le `trim()` de JS (U+FEFF inclus, U+0085 exclu), et les motifs utilisent `(?i-u:…)` / `(?-u:\b)` pour garder l'insensibilité à la casse et les limites de mot ASCII de JS. Seul écart voulu : `build_preview` ne coupe jamais un caractère en deux, là où JS peut laisser une demi-paire de substitution.
+- Fidélité au TS : tous les modules passent par `src/js.rs`, qui reproduit le `\s` et le `trim()` de JS (U+FEFF inclus, U+0085 exclu), et les motifs utilisent `(?i-u:…)` / `(?-u:\b)` pour garder l'insensibilité à la casse et les limites de mot ASCII de JS. Seul écart voulu : `build_preview` ne coupe jamais un caractère en deux, là où JS peut laisser une demi-paire de substitution.
