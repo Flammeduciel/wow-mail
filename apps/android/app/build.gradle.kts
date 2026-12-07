@@ -14,6 +14,8 @@ android {
         targetSdk = 36
         versionCode = 11
         versionName = "2.0.10"
+        // ABIs built by scripts/build-android.sh: JNA ships more (x86, mips…) where libwow_core.so would be missing.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
