@@ -4,12 +4,14 @@
 //! (iOS/macOS) via uniffi. Les interfaces natives ne font que l'affichage et
 //! l'intégration système (notifications, stockage sécurisé, arrière-plan).
 //!
-//! Modules portés depuis `packages/core` : ids, subject, threading.
-//! Prochains : mime, sanitize, rules, search, puis imap/smtp.
+//! Modules portés depuis `packages/core` : ids, subject, threading, mime.
+//! Prochains : sanitize, rules, search, puis imap/smtp.
 
 uniffi::setup_scaffolding!();
 
 pub mod ids;
+pub mod mime;
+pub mod models;
 pub mod subject;
 pub mod threading;
 
