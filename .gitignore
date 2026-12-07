@@ -8,3 +8,11 @@ node_modules/
 /modules/
 /.expo/
 /expo-env.d.ts
+
+# Rust core (packages/core-rs) build output and the files generated from it
+# by scripts/build-android.sh and scripts/build-ios.sh.
+/target/
+/apps/android/app/src/main/jniLibs/
+/apps/android/app/src/main/java/uniffi/
+/apps/ios/Generated/
+/apps/ios/WowCore.xcframework/

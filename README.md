@@ -131,9 +131,12 @@ apps/
     scripts/      build APK cloud, génération des sons
   landing/        site vitrine et documents légaux (HTML/CSS, Dockerfile)
   relay/          relais de notifications Gmail → FCM (Node, Dockerfile)
+  ios/            app iOS SwiftUI branchée sur le cœur Rust (squelette)
 packages/
   core/           @wouah/core : logique métier pure (fils, noms, citations, règles…), sans React ni Expo,
                   partagée par l'app mobile et la future app web
+  core-rs/        wow_core : portage Rust du cœur, exposé à Kotlin et Swift via uniffi (docs/rust-core.md)
+scripts/          build du cœur Rust pour Android et iOS
 patches/          correctifs patch-package appliqués aux dépendances
 docs/             documentation technique, décisions, captures
 ```

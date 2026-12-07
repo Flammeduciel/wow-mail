@@ -1,0 +1,10 @@
+[workspace]
+resolver = "2"
+members = ["packages/core-rs"]
+
+[profile.release]
+opt-level = "z"     # binaire plus petit pour le mobile
+lto = true
+codegen-units = 1
+strip = "debuginfo" # garder les symboles : uniffi-bindgen en a besoin
+panic = "abort"

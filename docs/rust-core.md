@@ -1,0 +1,81 @@
+# Cœur Rust (`packages/core-rs`)
+
+Un cœur Rust partagé, `wow_core`, et une interface native par plateforme.
+
+```
+Cargo.toml              workspace Rust
+packages/core-rs/       cœur Rust (logique métier), exposé via uniffi
+  src/                  ids.rs, subject.rs, threading.rs (portés de packages/core)
+apps/android/           Kotlin + Jetpack Compose, charge libwow_core.so
+apps/ios/WowMail/       Swift + SwiftUI
+scripts/                build-android.sh, build-ios.sh
+```
+
+## Principe
+
+- **Rust** : IMAP/SMTP, MIME, threading, règles, recherche, nettoyage HTML. Écrit une fois, testé avec `cargo test`.
+- **Kotlin / Swift** : interface et intégration système (notifications, Keystore/Keychain, service IDLE Android, BGTask iOS).
+- **uniffi** génère les bindings `uniffi.wow_core.*` (Kotlin) et `wow_core.swift` (Swift).
+
+À terme, le cœur Rust remplace les portages Kotlin de `apps/android/app/src/main/java/work/flamme/wouahmail/core/`, module par module.
+
+## État du port
+
+| Module TS (`packages/core`) | Rust | Tests |
+| --- | --- | --- |
+| `ids.ts` | `ids.rs` | identique bit à bit au TS (fixtures générées) |
+| `subject.ts` | `subject.rs` | mêmes cas que `subject.test.ts` |
+| `threading.ts` | `threading.rs` | mêmes cas que `threading.test.ts` et clés identiques au TS |
+
+Les clés de fil sont **identiques** à celles des apps existantes : une base SQLite existante reste valide.
+
+Prochains modules : `mime`, `sanitize` / `html-privacy`, `rules`, `search`, puis `imap` (`async-imap`) et `smtp` (`lettre`).
+
+## Démarrage
+
+Toutes les commandes se lancent depuis la racine du dépôt.
+
+```bash
+# Cœur
+cargo test
+
+# Android (NDK requis)
+cargo install cargo-ndk
+rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+./scripts/build-android.sh
+# produit apps/android/app/src/main/jniLibs/ et apps/android/app/src/main/java/uniffi/ (non versionnés),
+# puis ouvrir apps/android/ dans Android Studio
+
+# iOS (macOS + Xcode)
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+./scripts/build-ios.sh
+# Xcode : nouveau projet App SwiftUI « WowMail » dans apps/ios/,
+# y ajouter apps/ios/WowMail/*.swift, apps/ios/Generated/wow_core.swift
+# et apps/ios/WowCore.xcframework (Embed : Do Not Embed, c'est une lib statique)
+```
+
+## Règle d'API : par lot, état côté Rust
+
+Chaque appel Kotlin/Swift vers Rust sérialise ses arguments. On expose donc des opérations **par lot** et on garde l'état **dans Rust** :
+
+```kotlin
+val index = ThreadIndex.withKnown(knownFromSqlite)   // une fois
+val keys = index.assign(messagesDuLot)                // un appel pour N messages
+```
+
+`computeThreadKey` (unitaire) reste disponible pour les tests et les cas isolés. La cible est `sync_folder(compte, dossier)` : IMAP, parsing, threading et écriture SQLite entièrement côté Rust, avec en retour un simple résumé pour l'interface.
+
+## Ajouter une fonction au cœur
+
+1. L'écrire dans `packages/core-rs/src/…` avec `#[uniffi::export]` (structs : `#[derive(uniffi::Record)]`).
+2. Ajouter les tests (`cargo test`).
+3. Relancer le script de build : elle apparaît en Kotlin et en Swift.
+
+## Régénérer les fixtures de compatibilité TS
+
+`packages/core-rs/src/ids_fixtures.rs` est produit en exécutant `hashString` et `computeThreadKey` de `packages/core` avec Node. Il faut le régénérer si la logique TS change avant la fin de la migration.
+
+## Notes
+
+- Profil release : `opt-level = "z"`, LTO, `strip = "debuginfo"`. Ne pas passer à `strip = true`, car uniffi-bindgen lit les symboles de la bibliothèque.
+- Android : dépendance `net.java.dev.jna:jna` et règles ProGuard qui gardent JNA et `uniffi.**`.
