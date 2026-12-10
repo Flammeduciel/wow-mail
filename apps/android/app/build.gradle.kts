@@ -14,6 +14,8 @@ android {
         targetSdk = 36
         versionCode = 11
         versionName = "2.0.10"
+        // ABIs built by scripts/build-android.sh: JNA ships more (x86, mips…) where libwow_core.so would be missing.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     buildTypes {
@@ -69,6 +71,8 @@ dependencies {
     implementation("com.sun.mail:android-activation:1.6.7")
     // BIMI brand logos are SVG Tiny PS.
     implementation("com.caverock:androidsvg-aar:1.4")
+    // Loads libwow_core.so for the uniffi bindings of the Rust core (scripts/build-android.sh).
+    implementation("net.java.dev.jna:jna:5.15.0@aar")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
